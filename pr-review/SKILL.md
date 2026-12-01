@@ -26,27 +26,78 @@ Compare the approach with existing mechanisms or a smaller change where credible
 Explain material tradeoffs in compatibility, operational burden and cost. Missing
 context is a question, not proof that the change is unnecessary.
 
-## 2. Trace one concrete operation
+## 2. Trace operations, failure paths and boundaries
 
 Follow an affected operation from its real entry point to the caller-visible
 result and any promised durable effect. Include relevant unchanged callers and
 consumers. For a fix, establish the original failure and whether the change
-repairs its cause while preserving nearby valid behavior.
+repairs its cause while preserving nearby valid behavior. Select checks below
+that fit this change; do not manufacture findings for every fault class.
 
 At consequential handoffs, identify the producer, consumer, concrete arguments
 or stored rows, required identity/state and component enforcing the guarantee.
+Verify external CLI, service, protocol, peer-repo and downstream consumer
+contracts from authoritative docs or source rather than accepting the diff's
+assumptions—check default grouping/formatting flags, full state/reason domains
+behind exact-match filters or catch-all fallbacks, hidden client retries or
+redirects, partial-failure success returns, lock semantics, caller timeout
+deadlines and downstream missing-data behavior (e.g., whether draining to zero
+leaves alerts stuck).
+
 Trace failures through the caller's next action: rejection, partial effects,
-lost acknowledgement, retry, interruption or concurrent change. Select cases
-that fit this operation; do not manufacture findings for every possible fault.
+lost acknowledgement, retry, interruption or concurrent change. Check **ordering
+and convergence**: guards, lookups, readiness checks and consumer/routing
+updates must run before stopping, deleting, overwriting or exposing new state.
+Trace a stop between every write, stage or delete and its reload, restart,
+upgrade or verification—flag steps gated on "did this run change the file?" that
+skip convergence on retry, repeat runs from a fresh checkout that regenerate
+live credentials, and rollbacks that leave retired protections deleted or
+existing sessions un-reverted. Check that verification inspects **live/loaded
+runtime state** rather than on-disk artifacts, stale state from an earlier
+process, or partial startup before the first full cycle succeeds.
 
-Check the existing-user path when shared behavior changes. For deployment or
-startup changes, consider disabled features and existing state, not only a fresh
-enabled installation. Include mixed-version behavior where components can differ.
-Check whether a successful return actually establishes the promised outcome.
+Hunt **false-green paths and boundary drift**: check how a failing, partial or
+no-op path can still exit 0 or report healthy—empty target/host/file sets after
+filtering, comment-only inputs, shell constructs that defeat `set -e` (e.g.,
+the left side of `&&`), summaries scanning outputs instead of planned inputs,
+dry-run/check modes failing on fresh hosts, and split-sink writes that advance
+baselines or drop original event timestamps before all outputs persist. Probe
+numeric, time and size boundaries: `[start, end)` inclusivity, rounding
+direction, zero/negative/non-finite inputs, equal-value counter resets (not only
+smaller readings), aggregate vs per-item limits, hardcoded dates/counts that
+drift, and loop/batch sizes exceeding target counts.
 
-Challenge added flags, helpers and orchestration against a concrete unmet need.
-Prefer reuse and the smallest sound change. Separate demonstrated consequences
-from optional simplification or stylistic preference.
+**Sweep shared surfaces beyond the primary target.** Whenever the diff touches a
+shared template, default variable, inventory group, assertion or config schema,
+check every caller, inventory, backend and mode that inherits it—including
+disabled/default paths (byte stability where unchanged bytes avoid restarts),
+alternative backends, special stateful nodes, mixed-version windows and
+symmetric paths (e.g., local vs peer). Flag split sources of truth where two
+config lists or checks govern the same invariant.
+
+**Check security and protection boundaries.** Inspect every task, command, log,
+diff, verbose path and temp file touching secrets or secret-bearing configs for
+leakage (`no_log`/`diff: false`, `mktemp` plus cleanup trap on shared hosts).
+Check auth and enforcement completeness: newly exposed endpoints/ports must
+require TLS/auth before binaries shipping them can deploy; least-privilege
+RBAC/policies/trust boundaries must match the actual commands and peers (not a
+broader test role); policy/grant settings must pair with enforcement and
+revocation; and flag any edit that weakens review, ownership, checksum or
+security gates (such as `CODEOWNERS` last-match-wins overrides or docs bypassing
+wrapper checks).
+
+**Audit changed runbooks, docs and scope hygiene as contracts.** Step through
+runbooks and operator procedures in execution order for chicken-and-egg
+prerequisites, missing steps, wrong execution identity or premature alert
+suppression; verify documented commands, flags, outputs, warm-up windows,
+rollback and re-add steps match the code. Check deleted docs for dropped safety
+warnings, grep companion docs and enumerations for stale lists, and verify
+analytical claims against upstream data caveats and discretization effects.
+Challenge added flags, helpers, guards and orchestration against a concrete
+unmet need—sweep multi-iteration diffs for dead flags/vars, stale tests on
+untouched files and PR description drift against the current head. Prefer reuse
+and the smallest sound change; separate demonstrated consequences from optional
+simplification or stylistic preference.
 
 ## 3. Connect each consequential claim to evidence
 
@@ -59,9 +110,11 @@ Use one compact map in the ledger, or inline for a small review:
 Start with the component enforcing the claim, then inspect evidence for that
 component. A passing helper test cannot establish a guarantee enforced elsewhere.
 Compare fixtures with the actual caller's inputs, consumed representation,
-permissions and prior state. Semantic parsing does not test byte-sensitive
-consumers. Name omitted setup, transport, startup or recovery boundaries that
-could invalidate the claim.
+permissions (including least-privilege roles rather than broader test roles) and
+prior state. Semantic parsing does not test byte-sensitive consumers. For newly
+added guards, check by ablation whether removing the guard changes any real
+failure outcome rather than only matching a synthetic test fixture. Name omitted
+setup, transport, startup or recovery boundaries that could invalidate the claim.
 
 Derive expected results from the requirement or an independent reference. For a
 test that merely mirrors implementation, identify the claimed behavior, a

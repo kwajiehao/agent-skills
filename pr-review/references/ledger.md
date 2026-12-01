@@ -22,7 +22,9 @@ Working tree: <clean or relevant uncommitted changes>
 latest disposition; remaining verification boundary>
 
 ## Operation and design trace
-<entry -> steps/handoffs -> observable result>
+<entry -> steps/handoffs -> observable result; external tool/peer-repo contracts checked>
+<interruption/retry convergence, pre-mutation ordering, shared-surface sweep>
+<security/secrets/gates and runbook/doc/PR-description consistency>
 <existing alternative; why new machinery is necessary or can be removed>
 
 ## Performance assessment

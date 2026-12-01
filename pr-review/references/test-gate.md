@@ -12,8 +12,11 @@ legacy suites.
    independent contract this diff changed and the hunk or bug it guards.
 2. **Can fail on a real regression:** Name a plausible defect that turns the
    test red. Reject tautological assertions (expected values computed by the
-   code under test or its helpers), existence/render-only checks, and tests
-   duplicating guarantees the compiler or type checker already enforces.
+   code under test or its helpers), existence/render-only checks, tests
+   duplicating guarantees the compiler or type checker already enforces, tests
+   that pass even if a later step fails because exit status is unchecked, tests
+   silently skipped in CI by an unset env var, and tests pinning impossible
+   upstream inputs or synthetic faults solely to justify a dead production guard.
 3. **One owner, no layer duplication:** Check sibling tests and outer suites
    for the same contract. Each behavior or bug gets one primary owner at the
    outermost cheap boundary. Prefer adding a row to an existing parametrized
@@ -27,6 +30,10 @@ legacy suites.
 5. **No test-only production seams:** Reject new exports, flags, wrappers, or
    injection hooks that have no production caller. Move the test to the real
    boundary and remove the seam.
+6. **Isolated and host-safe:** Verify the test cannot mutate real host state
+   (system paths, services, user accounts, shared `/tmp`, live endpoints) even
+   when run locally with elevated privileges. Stub or redirect host-mutating
+   steps under `tmp_path` and verify the test cleans up its own artifacts.
 
 ## Retention bar
 
