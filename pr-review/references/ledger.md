@@ -3,6 +3,20 @@
 Keep this short. It is a checkpoint, not a transcript or an automatic approval.
 Do not import historical findings as current facts without checking freshness.
 
+## Storage and follow-up rules
+
+- Retain the compact ledger at `~/.agents/reviews/<owner>-<repo>/pr-<number>.md`
+  (or an authorized task-workspace path if necessary; use a stable slug for
+  local changes). Do not modify the reviewed repository merely for read-only
+  review bookkeeping or broaden permissions to relocate notes.
+- On a follow-up review, load the ledger, compare both base and head, and
+  recheck conclusions affected by the delta—including changed callers or
+  deployment.
+- Keep stable finding IDs. Mark a finding resolved only after rechecking its
+  trigger and affected behavior on the new revision.
+- Preserve untested boundaries and reuse unaffected evidence with its revision
+  and limits; do not restart the investigation without a reason.
+
 ```markdown
 # <owner/repo> PR #<number>
 
@@ -14,10 +28,10 @@ Base / head: <SHAs>
 Working tree: <clean or relevant uncommitted changes>
 
 ## Verdict
-<ready / changes needed / evidence incomplete, with reason>
+<APPROVE / REQUEST CHANGES / INCOMPLETE, with reason>
 
 ## Consequential findings
-<stable ID; trigger; consequence; code; evidence status; disposition
+<stable ID; severity; trigger; consequence; code; evidence status; disposition
 (open / resolved / not reproduced / unresolved); revision and evidence for the
 latest disposition; remaining verification boundary>
 
@@ -36,7 +50,7 @@ measured / code-derived / unknown evidence, revision and limits; next check>
 ## Claim verification
 | Claim | Enforcing component / code | Distinguishing case and expected result | Evidence / gap |
 | --- | --- | --- | --- |
-| <required behavior> | <actual consumer, including relevant unchanged code> | <plausible violation; expected result from requirement or independent reference> | <executed / traced but unexecuted / unresolved; covered revision, result and remaining boundary> |
+| <required behavior> | <actual consumer, including relevant unchanged code> | <plausible violation; expected result from requirement or independent reference> | <executed / traced / unverified; covered revision, result and remaining boundary> |
 
 ## Executed checks
 <command; commit/change tested; observed outcome; evidence path; limits>
