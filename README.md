@@ -34,6 +34,7 @@ Already have the repo cloned? Just run it from the root:
 | `/python-engineering` | Implements and debugs production Python with explicit runtime, ownership, failure, and concurrency models, including threads, async, and processes |
 | `/pr-review` | Traces operations across component handoffs, challenges design and failure paths, and verifies consequential requirements with concrete evidence |
 | `/pr-description` | Drafts concise PR titles and descriptions grounded in the diff, rationale, validation, and material risks |
+| `/hands-on-inspect` | Guided 10-minute hands-on read-only terminal inspection companion for Linux, storage, networking, and cluster state |
 
 Personal Codex context, hooks, and profiles: [personal-setup](personal-setup/README.md).
 
