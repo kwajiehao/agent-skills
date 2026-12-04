@@ -69,7 +69,22 @@ unmet need—sweep multi-iteration diffs for dead flags/vars, stale tests on
 untouched files, and PR description drift. Prefer reuse and the smallest sound
 change; separate demonstrated consequences from optional simplification.
 
-## 3. Verify consequential claims and performance
+## 3. Assess consequential design decisions
+
+Run this pass when the user asks for design review or the diff materially changes
+an interface, ownership boundary, persisted state, orchestration, or extension
+point. Use the operation trace to select up to three decisions that matter.
+
+- Identify the governing contract or closest in-tree precedent. Name the owner of
+  each rule, where it is enforced, and the callers that rely on it. Look for
+  duplicated rules and for validation placed where it cannot see all relevant inputs.
+- Compare the proposal with the closest existing mechanism or a smaller viable
+  change against the same requirements. Explain the tradeoff that decides the fit.
+- Walk a concrete caller, migration, failure, or plausible next variant through the
+  proposed design. Identify what would have to change. Raise a finding when the
+  trace shows a concrete consequence. Use a question for material ambiguity.
+
+## 4. Verify consequential claims and performance
 
 Map each consequential claim: `claim → enforcing component → distinguishing case
 & expected result → evidence (executed / traced / unverified)`. Start with the
@@ -96,7 +111,7 @@ workload's scale. Report a performance defect only with a concrete trigger and a
 traced mechanism or bounded measurement on matching state; keep missing
 benchmarks as a gap and speculative tuning separate.
 
-## 4. Deliver the verdict
+## 5. Deliver the verdict
 
 Classify findings by consequence with `[blocking]` (breaks supported behavior,
 safety, or a documented guarantee), `[should-fix]` (meaningful practical or
@@ -108,6 +123,11 @@ Lead with **`APPROVE`**, **`REQUEST CHANGES`**, or **`INCOMPLETE`** and the main
 reason. Never `APPROVE` while a consequential requirement is unmet or
 unverified. Explain motivation and design through the concrete operation so
 someone unfamiliar with the conversation can follow.
+
+When the design pass applies, include a brief design assessment in the verdict
+or repository-required format. State which decisions fit and why, and identify
+any unresolved tradeoff that affects the verdict. Give a reason even when there
+are zero design findings. Report design findings with the existing severities.
 
 For each finding, give location, trigger, consequence, evidence status, and
 smallest correction. Usually lead with at most three; disclose additional
