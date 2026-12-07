@@ -46,6 +46,10 @@ pure application or ML diffs.
 - Inspect every task, command, log, diff, verbose path, and temp file touching
   secrets or secret-bearing configs for leakage (`no_log`/`diff: false`,
   `mktemp` plus cleanup trap on shared hosts).
+- When config-management code reads back and parses a rendered config file or
+  suppresses `diff` on non-secret config to preserve secrets across reapplies,
+  check sibling tasks in the same directory for a dedicated secret-file
+  precedent (`0640`/`0600` file written only when supplied).
 - Newly exposed endpoints/ports must require TLS/auth before binaries shipping
   them can deploy.
 - Least-privilege RBAC/policies/trust boundaries must match actual commands and

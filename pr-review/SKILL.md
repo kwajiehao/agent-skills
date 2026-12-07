@@ -128,6 +128,9 @@ When the design pass applies, include a brief design assessment in the verdict
 or repository-required format. State which decisions fit and why, and identify
 any unresolved tradeoff that affects the verdict. Give a reason even when there
 are zero design findings. Report design findings with the existing severities.
+When a cleaner in-tree precedent exists without a concrete defect in the current
+diff, surface it in an optional, non-blocking **Design questions** note rather
+than inflating severity or dropping it silently.
 
 For each finding, give location, trigger, consequence, evidence status, and
 smallest correction. Usually lead with at most three; disclose additional
