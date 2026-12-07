@@ -35,6 +35,7 @@ Already have the repo cloned? Just run it from the root:
 | `/pr-review` | Traces operations across component handoffs, challenges design and failure paths, and verifies consequential requirements with concrete evidence |
 | `/pr-description` | Drafts concise PR titles and descriptions grounded in the diff, rationale, validation, and material risks |
 | `/hands-on-inspect` | Guided 10-minute hands-on read-only terminal inspection companion for Linux, storage, networking, and cluster state |
+| `/software-design` | Applies John Ousterhout's *A Philosophy of Software Design* (2nd ed.) to minimize complexity via deep modules, information hiding, and clean boundaries |
 
 Personal Codex context, hooks, and profiles: [personal-setup](personal-setup/README.md).
 
