@@ -14,6 +14,7 @@ Load references only when they apply:
 - Addressing or assessing existing PR comments → [address-comments.md](references/address-comments.md).
 - Diff adds or modifies tests → [test-gate.md](references/test-gate.md) (skip if no tests changed).
 - Diff touches shell, Ansible/config-mgmt, deploys, CI, auth/secrets, telemetry/monitors, or runbooks → [ops-and-infra-hazards.md](references/ops-and-infra-hazards.md).
+- Diff touches IAM/auth, secrets, CI workflows, `sudo`/root host scripts, or trust boundaries → also run a focused security pass using [differential-review](../differential-review/SKILL.md) and verify every suspected security bug with [fp-check](../fp-check/SKILL.md) before reporting (skip for routine non-security diffs).
 - Substantial or follow-up reviews → [ledger.md](references/ledger.md).
 - Unattended / automated PR review runs → [auto-review.md](references/auto-review.md).
 

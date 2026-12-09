@@ -58,6 +58,20 @@ pure application or ML diffs.
 - Flag any edit that weakens review, ownership, checksum, or security gates
   (e.g., `CODEOWNERS` last-match-wins overrides or docs bypassing wrapper
   checks).
+- For GitHub Actions `workflow_dispatch` or scheduled jobs holding privileged
+  secrets, verify secrets live in `main`-only GitHub Environments (not
+  repo-level secrets) so an untrusted feature branch cannot bypass step-level
+  allowlists via `workflow_dispatch --ref`; avoid unpinned `pip`/`npm` installs
+  inside steps that hold secrets.
+- Never ship high-privilege control-plane or backup-capable tokens onto shared
+  multi-tenant cluster/login nodes when the CI runner can call the API directly
+  and ship read-only data snapshots instead.
+- For root/`sudo` host operations touching user-controlled paths or metadata:
+  open with `O_NOFOLLOW | O_NONBLOCK` (preventing symlink traversal and FIFO
+  hangs), verify regular file + owner + link count (`st_nlink == 1`), bound SSH
+  and remote command timeouts, restrict SSH targets to Tailnet/expected hosts,
+  and never trust user-editable GECOS fields (`chfn` fields 1+) as identity
+  proof.
 
 ## Runbooks, docs, and analytical claims
 
