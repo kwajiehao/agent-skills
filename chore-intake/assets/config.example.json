@@ -1,0 +1,82 @@
+{
+  "team_id": "T000EXAMPLE",
+  "app_id": "A000EXAMPLE",
+  "owner_user_id": "U000EXAMPLE",
+  "owner_display_name": "Alex",
+  "archives_base_url": "https://example.slack.com/archives/",
+  "emoji": "ticket",
+  "state_dir": "~/.local/state/chore-intake",
+  "credentials_file": "~/.config/chore-intake/slack-credentials.json",
+  "folders_file": "~/.config/paseo-layout/folders.json",
+  "paseo_cli": "~/.local/bin/paseo",
+  "paseo_home": "~/.paseo",
+  "work_cwd": "~",
+  "agent_mode": "full-access",
+  "python_paths": [],
+  "context_files": [],
+  "hydrators": [
+    {
+      "type": "github_url",
+      "default_repo": "example-org/example-repo",
+      "timeout_seconds": 5.0,
+      "large_diff_files_threshold": 8
+    },
+    {
+      "type": "slack_permalink",
+      "max_links": 2,
+      "max_messages": 8
+    },
+    {
+      "type": "url_pattern",
+      "name": "monitor_alert",
+      "pattern": "https?://[^/]*datadoghq\\.(?:com|eu)/monitors/(?P<id>\\d+)",
+      "label_template": "Alert monitor #{id}",
+      "signal": "alert_link"
+    }
+  ],
+  "routing": {
+    "skill_dirs": [
+      "~/.agents/skills"
+    ],
+    "skill_map_files": [],
+    "max_pinned_skills": 3,
+    "tiers": {
+      "fast": {
+        "provider": "antigravity/gemini-helium",
+        "thinking": "medium"
+      },
+      "balanced": {
+        "provider": "antigravity/gemini-4-neon",
+        "thinking": "medium"
+      },
+      "deep": {
+        "provider": "antigravity/gemini-4-carbon",
+        "thinking": "high"
+      }
+    },
+    "folders": {
+      "default": {
+        "id": "chores-tickets",
+        "title": "Chores & Tickets"
+      },
+      "pr_review": {
+        "id": "pr-reviews-triage",
+        "title": "PR Reviews & Triage"
+      }
+    },
+    "routes": [],
+    "llm_tiebreaker": {
+      "enabled": false,
+      "argv": [],
+      "timeout_seconds": 6.0
+    }
+  },
+  "guard": {
+    "protected_mount_prefixes": [
+      "/mnt/",
+      "/srv/"
+    ],
+    "remote_wrappers": [],
+    "extra_mutating_patterns": []
+  }
+}

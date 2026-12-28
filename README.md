@@ -36,6 +36,7 @@ Already have the repo cloned? Just run it from the root:
 | `/pr-description` | Drafts concise PR titles and descriptions grounded in the diff, rationale, validation, and material risks |
 | `/hands-on-inspect` | Guided 10-minute hands-on read-only terminal inspection companion for Linux, storage, networking, and cluster state |
 | `/software-design` | Applies John Ousterhout's *A Philosophy of Software Design* (2nd ed.) to minimize complexity via deep modules, information hiding, and clean boundaries |
+| `/chore-intake` | Event-driven Slack emoji and self-DM chore intake into unattended local Paseo sessions with modular context pre-hydration, skill/model routing, and mechanical Turn-1 sign-off gates |
 
 Personal Codex context, hooks, and profiles: [personal-setup](personal-setup/README.md).
 

@@ -1,0 +1,31 @@
+{
+  "display_information": {
+    "name": "Personal Chore Intake",
+    "description": "Read-only Socket Mode listener for emoji-tagged chores and self-DM notes"
+  },
+  "oauth_config": {
+    "scopes": {
+      "user": [
+        "channels:history",
+        "groups:history",
+        "im:history",
+        "mpim:history",
+        "channels:read",
+        "groups:read",
+        "im:read",
+        "mpim:read",
+        "reactions:read"
+      ]
+    }
+  },
+  "settings": {
+    "socket_mode_enabled": true,
+    "event_subscriptions": {
+      "user_events": [
+        "message.im",
+        "reaction_added",
+        "reaction_removed"
+      ]
+    }
+  }
+}
