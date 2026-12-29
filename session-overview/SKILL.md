@@ -1,6 +1,7 @@
 ---
 name: session-overview
 description: Create and maintain a separate HTML file with the current conversation summary, key decisions, open items and attention queue. Use when the user requests a session overview or conversation tracker; do not start merely because a task is substantial.
+disable-model-invocation: true
 ---
 
 # Session overview
@@ -48,7 +49,10 @@ Continue the underlying task; maintaining the overview is supporting work.
 
 Use a short summary and a few useful fields: goal, current approach, established
 findings, what is happening now and the next action. Adapt these to the actual
-task. State when the next action is proposed rather than agreed.
+task. State when the next action is proposed rather than agreed. Add a Terms
+field defining, in one plain line each, any term coined in this conversation.
+Record a discarded option as a Superseded item whose detail says why it was
+discarded and cites the evidence; these are what a compacted summary loses.
 
 Track consequential requirements, decisions, open questions, work and results.
 Each item has a stable id, a plain title, current status, who made or owns it,

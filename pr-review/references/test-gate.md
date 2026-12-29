@@ -4,7 +4,8 @@ Load only when the diff adds or modifies tests. Skip this file completely when
 no tests changed.
 
 This gate evaluates tests touched by the diff; it does not sweep untouched
-legacy suites.
+legacy suites. Before writing or reviewing tests in a subtree, check its
+`AGENTS.md` routing table for subtree test/tier contracts (e.g., `docs/testing.md`).
 
 ## Gate each added or changed test
 
@@ -34,6 +35,10 @@ legacy suites.
    (system paths, services, user accounts, shared `/tmp`, live endpoints) even
    when run locally with elevated privileges. Stub or redirect host-mutating
    steps under `tmp_path` and verify the test cleans up its own artifacts.
+
+## Automated CI verification
+
+- **Bazel `py_test` vacuous-pass trap (`jwm/`):** A Bazel `py_test` with `main_module` only imports the file unless `if __name__ == "__main__": raise SystemExit(pytest.main([__file__, *sys.argv[1:]]))` is present—reporting `PASSED` with 0 tests run. Verify `collected N items` (`N > 0`) in the target's test output block before citing green CI.
 
 ## Retention bar
 

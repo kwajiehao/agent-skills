@@ -1,6 +1,7 @@
 ---
 name: walkthrough
 description: Build an evidence-linked visual walkthrough of software, systems, architecture, and technical workflows, using synchronized narrative, diagrams, source excerpts, and concrete examples. Use for a general overview or a visual explanation of how a system works. Use code-walkthrough for tracing source block by block from an entrypoint, and pr-walkthrough for a change comparison; do not use for a findings-only review.
+disable-model-invocation: true
 ---
 
 # Walkthrough

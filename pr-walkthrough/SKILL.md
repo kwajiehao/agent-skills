@@ -1,6 +1,7 @@
 ---
 name: pr-walkthrough
 description: Build an author-perspective, evidence-linked visual walkthrough of a pull request or local code change. Use when a reviewer needs to understand intent, architecture, behavior, key code, tests, and review risks through synchronized prose, exact code excerpts, and purposeful 2D or 3D diagrams. Do not use for a findings-only code review or a generic codebase architecture map.
+disable-model-invocation: true
 ---
 
 # PR Walkthrough

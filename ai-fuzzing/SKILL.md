@@ -1,6 +1,7 @@
 ---
 name: ai-fuzzing
 description: Assess a repository or component's fuzzing and property-testing state, recommend the next useful action, and design, build, update, run, or audit its tests. Accept a bare invocation or target path; infer the workflow from repository evidence. Use for fuzzing and property-testing setup, changes, findings, and production escapes, not ordinary example-based test writing or unrelated diagnosis.
+disable-model-invocation: true
 ---
 
 # AI-Assisted Fuzzing

@@ -50,16 +50,19 @@ Gather what applies to this message type, and skip what doesn't.
 
 Record the relationship for each person as **recent chat**, **met in person**,
 or **none found**. If nothing is found, say so in the review. Never make up a
-shared history, and ask the user if they know the person in another way.
+shared history, and ask the user before drafting if they know the person in
+another way. For an opener, acknowledge the existing relationship when relevant.
 
 ## 3. Draft in the user's voice
 
 These rules apply to every message:
 
-- **Short.** DMs are 1–4 sentences. Channel posts can be longer but should be
+- **Short.** DMs are 2–4 sentences. Channel posts can be longer but should be
   scannable.
 - **Casual and warm.** "haha" and "how's it going" are fine where there's a
   relationship. Match the formality of the channel.
+- **Focus on the other person.** Emphasize learning about their work, the
+  problems they face, and how the user can support them.
 - **Frame work as collaboration.** Say "working with <manager> on infra and
   engineering", never "taking over" someone's scope.
 - **Lead with the point or the ask.** Skip justification paragraphs. Include

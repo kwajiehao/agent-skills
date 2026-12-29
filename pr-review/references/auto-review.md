@@ -14,7 +14,7 @@ the maximum allowed GitHub review event to `COMMENT` (never `APPROVE`) and
 flags the PR for human review:
 
 - **Protected paths:** `CODEOWNERS`, `.github/workflows/**`, `**/AGENTS.md`,
-  protected doc trees (e.g., `scalewm/docs/**`), auth/secrets/RBAC configs,
+  protected doc trees (e.g., `docs/**`), auth/secrets/RBAC configs,
   shared cluster/Ansible vars, or schema/checkpoint migrations.
 - **Diff size:** `>400` changed lines (insertions + deletions) or `>8` files.
 - **Checks:** any failing or pending required CI check.

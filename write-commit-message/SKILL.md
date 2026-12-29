@@ -1,6 +1,7 @@
 ---
 name: write-commit-message
 description: Write or improve Git commit messages grounded in the actual changes and repository conventions. Use for staged changes, supplied diffs, existing commits, or squash commit messages.
+disable-model-invocation: true
 ---
 
 # Write Commit Message

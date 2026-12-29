@@ -14,6 +14,13 @@ pure application or ML diffs.
   retry, repeat runs from a fresh checkout that regenerate live credentials, and
   rollbacks that leave retired protections deleted or existing sessions
   un-reverted.
+- **Mandatory rollback & omitted-flag trace:** For any Ansible/config toggle or
+  migration, explicitly trace (1) reverting the toggle (`true → false`) *after*
+  forward cleanup has run (e.g., deleting a local `/etc/passwd` shadow must not
+  make `ansible.builtin.user` / `usermod` fail before revoking grants or
+  restoring safe config), and (2) running the playbook with the toggle omitted
+  (destructive disable/uninstall paths must `assert: <var> is defined` rather
+  than defaulting to uninstall).
 - Check that verification inspects **live/loaded runtime state** rather than
   on-disk artifacts, stale state from an earlier process, or partial startup
   before the first full cycle succeeds.
@@ -67,9 +74,13 @@ pure application or ML diffs.
   multi-tenant cluster/login nodes when the CI runner can call the API directly
   and ship read-only data snapshots instead.
 - For root/`sudo` host operations touching user-controlled paths or metadata:
-  open with `O_NOFOLLOW | O_NONBLOCK` (preventing symlink traversal and FIFO
-  hangs), verify regular file + owner + link count (`st_nlink == 1`), bound SSH
-  and remote command timeouts, restrict SSH targets to Tailnet/expected hosts,
+  step component-by-component from `/` with `O_NOFOLLOW | O_DIRECTORY | O_NONBLOCK`
+  and verify `st_uid == 0` when opening beneath world-writable (`01777`) parents,
+  enforce mount-boundary checks beyond `st_dev` (catching same-filesystem bind
+  mounts), verify regular file + owner + link count (`st_nlink == 1`), preserve
+  default OpenSSH host-key verification when no explicit `known_hosts` override
+  is configured, bound SSH and remote command timeouts (strictly below caller
+  timeouts), restrict SSH targets to Tailnet/expected hosts,
   and never trust user-editable GECOS fields (`chfn` fields 1+) as identity
   proof.
 

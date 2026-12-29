@@ -23,7 +23,9 @@ Load references only when they apply:
 Record the repository, PR URL, base/head SHAs, and relevant dirty state. Use a
 suitable checkout or an isolated worktree; preserve existing edits. On a
 follow-up, load [ledger.md](references/ledger.md) and recheck only conclusions
-affected by the base/head delta.
+affected by the base/head delta—plus verify that the GitHub PR description still
+matches HEAD (paths, changed files, flags) and that every Round 1 fix was swept
+across sibling call sites (`variant-analysis`), not only the reported line.
 
 When the repo defines a domain review skill or posting format (e.g.,
 `ml-pr-review`, `github-flow`), defer output formatting, thread-dedup queries,
@@ -46,9 +48,12 @@ the change is unnecessary.
 
 Follow an affected operation from its real entry point to the caller-visible
 result and any promised durable effect, including relevant unchanged callers and
-consumers. For a fix, confirm the original failure and that nearby valid
-behavior is preserved. Select checks that fit the change; do not manufacture
-findings for every fault class.
+consumers. When a config, flag, or schema default changes, grep every reader of
+that field and trace stateful lifecycle paths (resume, relaunch, cached
+snapshots, and shell/env drift across runs), not just fresh startup. For a fix,
+confirm the original failure and that nearby valid behavior is preserved.
+Select checks that fit the change; do not manufacture findings for every fault
+class.
 
 At consequential handoffs, identify producer, consumer, concrete arguments or
 stored rows, required state, and enforcing component. Verify external CLI,
@@ -56,12 +61,21 @@ service, protocol, peer-repo, and downstream contracts from authoritative docs
 or source rather than accepting the diff's assumptions—check default flags, full
 state/reason domains behind exact-match filters or catch-alls, hidden retries or
 redirects, partial-failure success returns, lock semantics, timeouts, and
-missing-data behavior.
+missing-data behavior. **Live read-only CLI/API gate:** whenever a diff parses
+or asserts against external CLI or service output (e.g., `scontrol`, `sinfo`,
+`dmesg`, Datadog API), never treat a unit-test mock/stub as proof of the
+format—run one read-only live command on a target host (or cite upstream source)
+to verify exact field names and syntax, or mark the contract `unverified` and do
+not `APPROVE` if consequential.
 
 Trace failures through the caller's next action: rejection, partial effects,
 lost acknowledgement, retry, interruption, or concurrent change. Check
 pre-mutation ordering (guards, lookups, and readiness before mutating or
-exposing state) and retry idempotency. Hunt false-green paths (empty sets,
+exposing state), retry idempotency, **rollback / reverse-migration** (reverting
+a flag `true → false` *after* forward side effects such as removing local state
+or shadow accounts), and **omitted-flag / default-var invocations** (running a
+playbook or CLI without optional `-e` vars must fail closed, never silently
+uninstall or disable live protections). Hunt false-green paths (empty sets,
 unchecked exits, swallowed errors), numeric/time/size boundaries, shared-surface
 regressions, split sources of truth, and weakened security or protection gates.
 

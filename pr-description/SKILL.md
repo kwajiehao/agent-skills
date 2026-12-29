@@ -24,9 +24,11 @@ reformatting it.
 
 Make the smallest factual edits, fix or remove stale contradictions, and apply
 the writing rules below only to new or revised text. If accuracy requires a
-wholesale rewrite, explain the mismatch and ask first. Before an authorized
-remote update, reread the live body and apply edits to that version so
-intervening human changes are preserved.
+wholesale rewrite, explain the mismatch and ask first. Before an authorized remote update, reread the live body in a separate step,
+merge any human edits into your local file (stripping `\r` before diffing), and
+apply `--body-file` to that merged version—never fetch-and-overwrite in a single
+blind command. After pushing commits to the owner's open PR, sync stale
+description sections/diagrams in the same turn and state what changed.
 
 ## Write for the reviewer
 
@@ -42,7 +44,9 @@ prose for clear mechanisms, concrete examples, and reader-focused structure.
   essential rationale in the body even when linking elsewhere.
 - **Size to the change:** Keep simple PRs to one or two short paragraphs plus
   validation. For larger changes, **Why / What changed / Validation** is an
-  adaptable shape. Honor required template fields; omit optional empty sections.
+  adaptable shape. For design-bearing PRs, include a brief **Alternatives
+  considered** section (each option + one line on why it was rejected). Honor
+  required template fields; omit optional empty sections.
 - **Multi-part PRs and migrations:** Give a short review map (what each area
   does, why the parts belong together, and where to start). When the PR is one
   piece of a larger migration or stack, add a brief table mapping this PR
