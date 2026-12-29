@@ -27,10 +27,10 @@ affected by the base/head delta—plus verify that the GitHub PR description sti
 matches HEAD (paths, changed files, flags) and that every Round 1 fix was swept
 across sibling call sites (`variant-analysis`), not only the reported line.
 
-When the repo defines a domain review skill or posting format (e.g.,
-`ml-pr-review`, `github-flow`), defer output formatting, thread-dedup queries,
-and module-charter rules to those skills while keeping this skill's operation
-trace and claim-evidence check as the underlying engine.
+When the repo defines a domain review or git-workflow skill, defer output
+formatting, thread-dedup queries, and module-charter rules to those skills while
+keeping this skill's operation trace and claim-evidence check as the underlying
+engine.
 
 From the changed paths alone—**before reading diff hunks**—walk ancestor
 charter docs (`AGENTS.md`, `CLAUDE.md`, `ownership.md`, `extension-points.md`,

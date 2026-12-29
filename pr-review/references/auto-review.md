@@ -51,6 +51,6 @@ disposition to `COMMENT` + human escalation:
 - Track reviewed `(head_sha, policy_version)` so re-runs or unchanged pushes do
   not post duplicate top-level reviews.
 - Before posting inline comments, inspect existing PR review threads (using the
-  repo's workflow query when present, e.g., `github-flow` § Reviews). Reference
+  repo's workflow query when present). Reference
   matching unresolved threads instead of duplicating them; re-flag a defect on
   the current head if only a resolved thread covered it.
