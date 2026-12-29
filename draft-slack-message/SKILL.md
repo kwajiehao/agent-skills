@@ -65,9 +65,16 @@ These rules apply to every message:
   problems they face, and how the user can support them.
 - **Frame work as collaboration.** Say "working with <manager> on infra and
   engineering", never "taking over" someone's scope.
-- **Lead with the point or the ask.** Skip justification paragraphs. Include
-  one specific detail only when it is a sincere compliment or necessary
-  context.
+- **Lead with the point or the ask — in sentence 1.** Put the concrete decision
+  up front ("Let me know whether you think we're okay to...") rather than
+  saving a "Decisions needed:" block for the bottom. Skip justification
+  paragraphs. Include one specific detail only when it is a sincere compliment
+  or necessary context.
+- **Write like Slack, not a design doc.** Avoid doc-template headers
+  ("What we're optimizing for", "Constraints we accounted for", "Upfront caveat —")
+  when short plain paragraphs already carry the reasoning. Keep internal infra
+  mechanics out unless the recipient needs them, and introduce caveats
+  conversationally ("Other relevant news: ...").
 - **Make the next step concrete**, e.g. a call, a review, a decision or a date,
   and make it easy to say yes ("happy to work around your schedule").
 
