@@ -14,29 +14,30 @@ pure application or ML diffs.
   retry, repeat runs from a fresh checkout that regenerate live credentials, and
   rollbacks that leave retired protections deleted or existing sessions
   un-reverted.
-- **Mandatory rollback & omitted-flag trace:** For any Ansible/config toggle or
-  migration, explicitly trace (1) reverting the toggle (`true → false`) *after*
-  forward cleanup has run (e.g., deleting a local `/etc/passwd` shadow must not
-  make `ansible.builtin.user` / `usermod` fail before revoking grants or
-  restoring safe config), and (2) running the playbook with the toggle omitted
-  (destructive disable/uninstall paths must `assert: <var> is defined` rather
-  than defaulting to uninstall).
+- **Rollback & omitted-input safety:** For config toggles or migrations, trace
+  (1) reverting the toggle (`true → false`) *after* forward cleanup has already
+  run, and (2) running without optional flags/vars (destructive disable/teardown
+  paths must fail closed rather than defaulting to uninstall).
 - Check that verification inspects **live/loaded runtime state** rather than
   on-disk artifacts, stale state from an earlier process, or partial startup
   before the first full cycle succeeds.
+- **Shared-path idempotency & CI step conditions:** When adding a writer to a
+  shared directory or config file, check existing writers' existence guards so
+  creating the path early cannot make a retry skip setup. In multi-step
+  workflows, trace step failure before and after side effects across downstream
+  conditions (`success()` vs. `!cancelled()`) and retries.
 
 ## False-green paths and boundary drift
 
 - Check how a failing, partial, or no-op path can still exit 0 or report
-  healthy: empty target/host/file sets after filtering, comment-only inputs,
-  shell constructs that defeat `set -e` (e.g., the left side of `&&`), summaries
-  scanning outputs instead of planned inputs, dry-run/check modes failing on
-  fresh hosts, and split-sink writes that advance baselines or drop original
-  event timestamps before all outputs persist.
+  healthy: empty target/host/file sets after filtering, shell constructs that
+  defeat `set -e` (e.g., the left side of `&&`), summaries scanning outputs
+  instead of planned inputs, dry-run/check modes failing on fresh hosts, and
+  cursors/checkpoints advancing before all outputs persist.
 - Probe numeric, time, and size boundaries: `[start, end)` inclusivity, rounding
-  direction, zero/negative/non-finite inputs, equal-value counter resets (not
-  only smaller readings), aggregate vs. per-item limits, hardcoded dates/counts
-  that drift, and loop/batch sizes exceeding target counts.
+  direction, zero/negative/non-finite inputs, counter resets, aggregate vs.
+  per-item limits, hardcoded dates/counts that drift, and batch sizes exceeding
+  target counts.
 
 ## Shared surfaces and byte stability
 
@@ -51,12 +52,8 @@ pure application or ML diffs.
 ## Security, secrets, and protection gates
 
 - Inspect every task, command, log, diff, verbose path, and temp file touching
-  secrets or secret-bearing configs for leakage (`no_log`/`diff: false`,
-  `mktemp` plus cleanup trap on shared hosts).
-- When config-management code reads back and parses a rendered config file or
-  suppresses `diff` on non-secret config to preserve secrets across reapplies,
-  check sibling tasks in the same directory for a dedicated secret-file
-  precedent (`0640`/`0600` file written only when supplied).
+  secrets for leakage (`no_log`/`diff: false`, `0600`/`0640` secret files, and
+  `mktemp` cleanup traps on shared hosts).
 - Newly exposed endpoints/ports must require TLS/auth before binaries shipping
   them can deploy.
 - Least-privilege RBAC/policies/trust boundaries must match actual commands and
@@ -65,24 +62,15 @@ pure application or ML diffs.
 - Flag any edit that weakens review, ownership, checksum, or security gates
   (e.g., `CODEOWNERS` last-match-wins overrides or docs bypassing wrapper
   checks).
-- For GitHub Actions `workflow_dispatch` or scheduled jobs holding privileged
-  secrets, verify secrets live in `main`-only GitHub Environments (not
-  repo-level secrets) so an untrusted feature branch cannot bypass step-level
-  allowlists via `workflow_dispatch --ref`; avoid unpinned `pip`/`npm` installs
-  inside steps that hold secrets.
-- Never ship high-privilege control-plane or backup-capable tokens onto shared
-  multi-tenant cluster/login nodes when the CI runner can call the API directly
-  and ship read-only data snapshots instead.
-- For root/`sudo` host operations touching user-controlled paths or metadata:
-  step component-by-component from `/` with `O_NOFOLLOW | O_DIRECTORY | O_NONBLOCK`
-  and verify `st_uid == 0` when opening beneath world-writable (`01777`) parents,
-  enforce mount-boundary checks beyond `st_dev` (catching same-filesystem bind
-  mounts), verify regular file + owner + link count (`st_nlink == 1`), preserve
-  default OpenSSH host-key verification when no explicit `known_hosts` override
-  is configured, bound SSH and remote command timeouts (strictly below caller
-  timeouts), restrict SSH targets to Tailnet/expected hosts,
-  and never trust user-editable GECOS fields (`chfn` fields 1+) as identity
-  proof.
+- For CI `workflow_dispatch` or scheduled jobs holding privileged secrets, keep
+  secrets in protected-branch environments (avoiding unpinned package installs in
+  secret-bearing steps), and keep privileged credentials off shared multi-tenant
+  hosts when CI or a control plane can push read-only data instead.
+- For root/`sudo` operations touching untrusted or world-writable paths: enforce
+  symlink/mount/hardlink safety (`O_NOFOLLOW`, ancestor ownership, regular-file
+  and `st_nlink == 1` checks), preserve SSH host-key verification and bounded
+  timeouts below caller deadlines, and never trust user-mutable metadata or
+  ambient env as identity proof.
 
 ## Runbooks, docs, and analytical claims
 

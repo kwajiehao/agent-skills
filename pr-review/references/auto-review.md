@@ -29,14 +29,14 @@ disposition to `COMMENT` + human escalation:
   surface?
 - `persisted_state`: changes checkpoint format, storage/DB schema, or
   migration/rollback semantics?
-- `default_or_metric_shift`: alters training/eval protocol, model architecture,
-  or silent default behavior?
+- `default_or_metric_shift`: alters evaluation/benchmark methodology, core
+  protocol behavior, or silent defaults?
 - `security_or_gates`: touches auth, secrets, permissions, CI gates, or
   ownership rules?
 - `open_design_question`: introduces a non-trivial architectural tradeoff not
   settled by repo docs?
 
-## Three-way disposition
+## Three-way disposition (stricter than interactive `SKILL.md`)
 
 - **`APPROVE`:** `0 [blocking]`, `0` unresolved `INCOMPLETE` evidence gaps, `0`
   mechanical or semantic escalations, and `≤1 [should-fix]`.

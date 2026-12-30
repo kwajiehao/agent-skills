@@ -38,7 +38,7 @@ legacy suites. Before writing or reviewing tests in a subtree, check its
 
 ## Automated CI verification
 
-- **Bazel `py_test` vacuous-pass trap:** A Bazel `py_test` with `main_module` only imports the file unless `if __name__ == "__main__": raise SystemExit(pytest.main([__file__, *sys.argv[1:]]))` is present—reporting `PASSED` with 0 tests run. Verify `collected N items` (`N > 0`) in the target's test output block before citing green CI.
+- **Vacuous-pass check:** Verify `collected N items` (`N > 0`) in test logs before citing green CI so misconfigured test entrypoints (e.g., a Bazel `py_test` missing `pytest.main`) cannot pass with 0 tests executed.
 
 ## Retention bar
 
