@@ -283,7 +283,9 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                 (global_skills, "pr-review", "Review a PR or diff for correctness and failure paths."),
                 (global_skills, "differential-review", "Security-focused differential review of code changes."),
                 (global_skills, "rclone-transfer", "Plan and tune bulk rclone object transfers."),
+                (global_skills, "paseo", "Operate local Paseo workspaces and agents."),
                 (repo_skills, "storage-ops", "Inspect and rebalance distributed storage pools."),
+                (repo_skills, "ml-training-ops", "Launch and monitor distributed ML training jobs."),
             ):
                 d = base / name
                 d.mkdir(parents=True)
@@ -293,7 +295,8 @@ class ChoreIntakeSkillTests(unittest.TestCase):
             skill_map.write_text(
                 "| Skill | Domain | Owner | Triggers |\n"
                 "|---|---|---|---|\n"
-                "| [storage-ops](storage-ops/SKILL.md) | Storage ops | `storage/AGENTS.md` | rebalance pool, storage quota, orphan chunks |\n",
+                "| [storage-ops](storage-ops/SKILL.md) | Storage ops | `storage/AGENTS.md` | rebalance pool, storage quota, orphan chunks |\n"
+                "| [ml-training-ops](ml-training-ops/SKILL.md) | ML training | `trainer/AGENTS.md` | multi-task training, sim benchmark |\n",
                 encoding="utf-8",
             )
 
@@ -327,6 +330,19 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                 signals=("github_pr",),
             )
 
+            ledger_art = hydrators.HydratedArtifact(
+                source_type="ledger",
+                identifier="ledger.sqlite3",
+                summary="- **Recent shared state:** Investigated deadlock and regression in Paseo workspace wks_9",
+                signals=("shared_state_hit",),
+            )
+            bg_slack_art = hydrators.HydratedArtifact(
+                source_type="slack_permalink",
+                identifier="C000INFRA01:1700000002.000001",
+                summary="- **Linked Slack thread:** sim benchmark and multi-task training status",
+                signals=("linked_slack_thread",),
+            )
+
             cases = [
                 # (description, text, artifacts, inline_alias, exp_provider, exp_thinking, exp_folder, exp_skill)
                 (
@@ -340,9 +356,19 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                     "pr-review",
                 ),
                 (
-                    "quick_question_goes_to_helium",
+                    "pr_ready_for_approval_with_ledger_and_sim_mentions_routes_cleanly_to_pr_review",
+                    "Hi <@U000OWNER01> — following up on your offer, could we request a shared bucket for multi-task training?\n• PR ready for approval: <https://github.com/example-org/app/pull/99>",
+                    [bg_slack_art, pr_art, ledger_art],
+                    None,
+                    "antigravity/gemini-4-carbon",
+                    "high",
+                    "pr-reviews-triage",
+                    "pr-review",
+                ),
+                (
+                    "quick_question_with_deadlock_in_shared_ledger_still_goes_to_helium",
                     "Where is the storage quota config defined?",
-                    [],
+                    [ledger_art],
                     None,
                     "antigravity/gemini-helium",
                     "medium",
@@ -398,6 +424,42 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                     self.assertEqual(dec.folder_id, exp_folder)
                     if exp_skill:
                         self.assertIn(exp_skill, [s.name for s in dec.skills])
+                    if label == "pr_ready_for_approval_with_ledger_and_sim_mentions_routes_cleanly_to_pr_review":
+                        matched_names = [s.name for s in dec.skills]
+                        self.assertNotIn("paseo", matched_names)
+                        self.assertNotIn("ml-training-ops", matched_names)
+                        self.assertEqual(dec.title_hint, "PR app#99: Refactor auth middleware")
+                        title = chore_intake.format_chore_title(
+                            "#eng",
+                            txt,
+                            "Jordan Lee",
+                            title_hint=dec.title_hint,
+                            is_pr_review=dec.is_pr_review,
+                        )
+                        self.assertEqual(title, "PR app#99: Refactor auth middleware (Jordan Lee)")
+                        prompt = chore_intake.build_chore_prompt(
+                            title=title,
+                            permalink="https://example.slack.com/archives/C000INFRA01/p1700000001000001",
+                            channel_label="#eng",
+                            channel_id="C000INFRA01",
+                            target_ts="1700000001.000001",
+                            thread_ts="1700000001.000001",
+                            author_label="Jordan Lee",
+                            target_text=txt,
+                            thread_messages=[
+                                {
+                                    "ts": "1700000001.000001",
+                                    "user_label": "Jordan Lee",
+                                    "text": txt,
+                                    "blocks": [{"type": "rich_text", "elements": [{"type": "text", "text": "Hi — following up on your offer, could we request a shared bucket for multi-task training?"}]}],
+                                }
+                            ],
+                            artifacts=[bg_slack_art, pr_art, ledger_art],
+                            decision=dec,
+                        )
+                        self.assertIn("Never propose `gh pr merge` on another author's PR", prompt)
+                        self.assertIn("CODEOWNERS", prompt)
+                        self.assertEqual(prompt.count("following up on your offer"), 2)  # once in Target Message, once in Thread Context (no blocks dup!)
 
     def test_end_to_end_full_access_dispatch_turn1_guard_and_lifecycle(self):
         with tempfile.TemporaryDirectory() as td:

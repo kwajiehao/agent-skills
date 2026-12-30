@@ -50,9 +50,12 @@ STOPWORDS = frozenset(
 )
 
 PR_REVIEW_VERBS_RE = re.compile(
-    r"(?:/pr-review\b|\breview\b|\bptal\b|\bcomments?\s+(?:on|are\s+valid)\b|"
-    r"\brequested\s+changes\b|\baddress\s+comments\b|\bwalk\s+through\b|"
-    r"\blook\s+at\s+(?:this\s+)?pr\b|\bdiff\s+review\b)",
+    r"(?:/pr-review\b|\breview\b|\bptal\b|\blgtm\b|\bstamp\b|\bsign[- ]off\b|"
+    r"\bapprov(?:e|al)\b|\bready\s+for\s+(?:review|approval|merge)\b|"
+    r"\b(?:can|could|should|ok\s+to|good\s+to)\s+(?:you\s+|we\s+)?merge\b|"
+    r"\bcomments?\s+(?:on|are\s+valid)\b|\brequested\s+changes\b|\baddress\s+comments\b|"
+    r"\bwalk\s+through\b|\blook\s+at\s+(?:this\s+)?pr\b|\bdiff\s+review\b|"
+    r"\b(?:pr|pull\s+request)\s*(?:ready\s+for\s+\w+\s*)?:\s*(?:<https?://|https?://|#?\d+))",
     re.I,
 )
 DEEP_COMPLEXITY_RE = re.compile(
@@ -270,6 +273,7 @@ class SkillCatalog:
         hydrated_paths: tuple[str, ...] = (),
         pinned_names: tuple[str, ...] = (),
         max_skills: int = 3,
+        restrict_domain_skills_to_paths: bool = False,
     ) -> tuple[SkillEntry, ...]:
         catalog = self.load_entries()
         if not catalog:
@@ -287,6 +291,16 @@ class SkillCatalog:
         for name, entry in catalog.items():
             score = 0
             lname = name.lower()
+            is_pinned_or_explicit = lname in pinned_names or lname in explicit_mentions
+            path_matches = bool(
+                entry.owner_prefixes
+                and any(
+                    any(p == prefix or p.startswith(prefix + "/") for p in hydrated_paths)
+                    for prefix in entry.owner_prefixes
+                )
+            )
+            if restrict_domain_skills_to_paths and entry.owner_prefixes and not path_matches and not is_pinned_or_explicit:
+                continue
             if lname in pinned_names:
                 score += 200
             if lname in explicit_mentions:
@@ -296,9 +310,8 @@ class SkillCatalog:
             for trig in entry.triggers:
                 if len(trig) >= 4 and trig in lowered:
                     score += 28 if " " in trig or "/" in trig or "-" in trig else 16
-            for prefix in entry.owner_prefixes:
-                if any(p == prefix or p.startswith(prefix + "/") for p in hydrated_paths):
-                    score += 26
+            if path_matches:
+                score += 26
             desc_words = {
                 w
                 for w in re.findall(r"[a-z0-9][a-z0-9_-]{3,}", entry.description.lower())
@@ -334,6 +347,11 @@ class ChoreRouter:
     def valid_inline_aliases(self) -> frozenset[str]:
         return frozenset(self.tier_aliases.keys())
 
+    @staticmethod
+    def _is_pointer_message(target_text: str) -> bool:
+        stripped = re.sub(r"<[^>]+>|https?://\S+|:[a-z0-9_+-]+:|🎫|@[A-Za-z0-9_.-]+", " ", target_text or "")
+        return len(re.findall(r"[A-Za-z0-9]+", stripped)) <= 8
+
     def route(
         self,
         ctx: IntakeContext,
@@ -344,12 +362,21 @@ class ChoreRouter:
         signals = {sig for art in artifacts for sig in art.signals}
         hydrated_paths = tuple(dict.fromkeys(p for art in artifacts for p in art.paths))
         title_hint = next((art.title_hint for art in artifacts if art.title_hint), "")
+        is_pointer = self._is_pointer_message(ctx.target_text)
+        # Exclude ambient shared-state rows (e.g. unrelated recent ledger entries) and background
+        # thread chatter from keyword/complexity/skill scoring unless the ticket was a bare pointer link.
+        scoped_summaries = [
+            art.summary
+            for art in artifacts
+            if "shared_state_hit" not in art.signals
+            and ("linked_slack_thread" not in art.signals or is_pointer)
+        ]
         combined_text = "\n".join(
             part
             for part in (
                 ctx.target_text,
                 title_hint,
-                "\n".join(art.summary for art in artifacts),
+                "\n".join(scoped_summaries),
             )
             if part
         )
@@ -357,6 +384,10 @@ class ChoreRouter:
         # 1) Check PR Review intent first (files into `PR Reviews & Triage` + deep model).
         is_pr_review = self._is_pr_review_request(ctx.target_text, signals, artifacts)
         if is_pr_review:
+            pr_title_hint = next(
+                (art.title_hint for art in artifacts if art.source_type == "github_pr" and art.title_hint),
+                title_hint,
+            )
             pinned = ["pr-review"]
             if "large_diff" in signals or re.search(r"\b(?:security|auth|permission|token|secret)\b", combined_text, re.I):
                 pinned.append("differential-review")
@@ -368,7 +399,7 @@ class ChoreRouter:
                 combined_text=combined_text,
                 hydrated_paths=hydrated_paths,
                 pinned_skills=tuple(pinned),
-                title_hint=title_hint,
+                title_hint=pr_title_hint,
                 is_pr_review=True,
             )
 
@@ -597,6 +628,7 @@ class ChoreRouter:
             hydrated_paths=hydrated_paths,
             pinned_names=tuple(s.lower() for s in pinned_skills),
             max_skills=self.max_pinned_skills,
+            restrict_domain_skills_to_paths=bool(is_pr_review and hydrated_paths),
         )
         return RouteDecision(
             route_name=route_name,

@@ -10,8 +10,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import html
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 from typing import Any, Callable, Protocol
@@ -115,10 +117,24 @@ def _extract_slack_item_urls_and_text(item: dict[str, Any]) -> tuple[str, tuple[
     return clean_line, extract_urls(combined)
 
 
+def _resolve_cli_bin(binary: str, fallback_paths: tuple[str, ...] = ()) -> str:
+    """Resolve CLI binary across PATH and standard package prefixes (e.g. under minimal launchd PATH)."""
+    if "/" in binary:
+        return str(Path(binary).expanduser())
+    found = shutil.which(binary)
+    if found:
+        return found
+    for cand in fallback_paths:
+        if os.access(cand, os.X_OK):
+            return cand
+    return binary
+
+
 class GitHubLinkHydrator:
     """Hydrates GitHub PR and Issue URLs (and bare PR refs) via read-only `gh` CLI metadata."""
 
     name = "github_url"
+    is_url_hydrator = True
 
     def __init__(
         self,
@@ -129,7 +145,8 @@ class GitHubLinkHydrator:
         large_diff_files_threshold: int = 8,
         max_links: int = 3,
     ) -> None:
-        self.gh_bin = gh_bin
+        fallbacks = ("/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh") if gh_bin == "gh" else ()
+        self.gh_bin = _resolve_cli_bin(gh_bin, fallbacks)
         self.default_repo = default_repo.strip("/")
         self.timeout_seconds = float(timeout_seconds)
         self.large_diff_files_threshold = int(large_diff_files_threshold)
@@ -298,6 +315,7 @@ class SlackPermalinkHydrator:
     """Hydrates nested Slack message permalinks referenced inside a ticket."""
 
     name = "slack_permalink"
+    is_url_hydrator = True
 
     def __init__(self, *, max_links: int = 2, max_messages: int = 8) -> None:
         self.max_links = int(max_links)
@@ -359,6 +377,8 @@ class SlackPermalinkHydrator:
 class UrlPatternHydrator:
     """Config-driven URL regex extractor for monitors, dashboards, or issue trackers."""
 
+    is_url_hydrator = True
+
     def __init__(
         self,
         *,
@@ -402,6 +422,8 @@ class UrlPatternHydrator:
 
 class SqliteStateHydrator:
     """Read-only SQLite shared-state hydrator (`mode=ro`) configured per deployment."""
+
+    is_url_hydrator = False
 
     def __init__(
         self,
@@ -468,6 +490,8 @@ class SqliteStateHydrator:
 
 class CommandStateHydrator:
     """Generic read-only CLI hydrator for external/shared state indexes or MCP bridges."""
+
+    is_url_hydrator = False
 
     def __init__(
         self,
@@ -622,9 +646,11 @@ class HydrationPipeline:
                 )
         return cls(built)
 
-    def run(self, ctx: IntakeContext) -> list[HydratedArtifact]:
+    def run(self, ctx: IntakeContext, *, url_only: bool = False) -> list[HydratedArtifact]:
         collected: list[HydratedArtifact] = []
         for hydrator in self.hydrators:
+            if url_only and not getattr(hydrator, "is_url_hydrator", False):
+                continue
             try:
                 collected.extend(hydrator.hydrate(ctx))
             except Exception:

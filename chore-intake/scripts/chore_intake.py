@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+import html
 from http.client import HTTPException, HTTPSConnection
 import json
 import logging
@@ -74,7 +75,7 @@ GITHUB_PR_URL_RE = re.compile(r"https?://github\.com/[^/\s]+/([^/\s]+)/(?:pull|i
 SLACK_MENTION_RE = re.compile(r"<@[UW][A-Z0-9]+(?:\|([^>]+))?>")
 SLACK_CHAN_REF_RE = re.compile(r"<#[CG][A-Z0-9]+\|([^>]+)>")
 GREETING_PREFIX_RE = re.compile(
-    r"^(?:hi|hey|hello|dear|cc|fyi)\b[\s,!.:;-]*(?:@[A-Za-z0-9_.-]+[\s,!.:;-]*)*"
+    r"^(?:hi|hey|hello|dear|cc|fyi)\b[\s,!.:;\-\u2013\u2014]*(?:@[A-Za-z0-9_.-]+[\s,!.:;\-\u2013\u2014]*)*"
     r"(?:could you(?: please)?|can you(?: please)?|would you(?: mind)?|please)?\s*"
     r"(?:help(?: me| us)?(?: to| with)?\s*)?",
     re.I,
@@ -462,14 +463,26 @@ def _extract_blocks_text(blocks: Any) -> str:
     return " ".join(s.strip() for s in out if s and s.strip())[:2000]
 
 
+def _normalize_slack_text_for_dedup(raw: str) -> str:
+    cleaned = SLACK_LINK_RE.sub(lambda m: m.group(1) or m.group(2) or "", raw or "")
+    cleaned = SLACK_MENTION_RE.sub(lambda m: m.group(1) or "", cleaned)
+    cleaned = SLACK_CHAN_REF_RE.sub(r"\1", cleaned)
+    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+    return re.sub(r"\s+", " ", html.unescape(cleaned)).strip().lower()
+
+
 def render_slack_message(msg: dict[str, Any]) -> str:
     parts: list[str] = []
     text = msg.get("text")
     if isinstance(text, str) and text.strip():
         parts.append(text[:MAX_ATTACHMENT_CHARS])
     block_text = _extract_blocks_text(msg.get("blocks"))
-    if block_text and block_text not in (text or ""):
-        parts.append(block_text)
+    if block_text:
+        norm_text = _normalize_slack_text_for_dedup(text if isinstance(text, str) else "")
+        norm_blocks = _normalize_slack_text_for_dedup(block_text)
+        extra_urls = set(extract_urls(block_text)) - set(extract_urls(text if isinstance(text, str) else ""))
+        if not norm_text or extra_urls or (norm_blocks and norm_blocks not in norm_text):
+            parts.append(block_text)
     attachments = msg.get("attachments")
     if isinstance(attachments, list):
         for att in attachments[:8]:
@@ -502,6 +515,7 @@ def format_chore_title(
     is_owner: bool = False,
     emoji: str = DEFAULT_EMOJI,
     title_hint: str = "",
+    is_pr_review: bool = False,
 ) -> str:
     """Build a crisp, action-first <=60-char sidebar title."""
     cleaned = SLACK_LINK_RE.sub(lambda m: m.group(1) or m.group(2) or "", text or "")
@@ -513,21 +527,21 @@ def format_chore_title(
 
     first_line = ""
     for line in cleaned.splitlines():
-        candidate = re.sub(r"\s+", " ", line).strip(" -*>•\t")
+        candidate = re.sub(r"\s+", " ", line).strip(" -*>•\t\u2013\u2014")
         if candidate:
             first_line = candidate
             break
 
-    first_line = GREETING_PREFIX_RE.sub("", first_line).strip(" ,!?:;-")
+    first_line = GREETING_PREFIX_RE.sub("", first_line).strip(" ,!?:;-\u2013\u2014")
     sentence = re.split(r"(?<=[.?!])\s+", first_line, maxsplit=1)[0].rstrip(".?!")
 
-    # Prefer hydrated PR/Slack title hint when the raw message was just a bare URL or bare PR number!
+    # Prefer hydrated PR/Slack title hint on bare URLs/refs or hydrated PR reviews!
     looks_bare_ref = bool(
         not sentence
         or sentence.lower().startswith(("http://", "https://"))
         or re.fullmatch(r"(?:pr(?:\s+review(?:\s+of)?)?\s+)?[A-Za-z0-9_.-]*#?\d+", sentence, re.I)
     )
-    if title_hint and looks_bare_ref:
+    if title_hint and (looks_bare_ref or (is_pr_review and ":" in title_hint)):
         sentence = title_hint.strip()
 
     fallback = f"Chore in {channel_label}" if channel_label and not is_owner else "Chore request"
@@ -544,7 +558,7 @@ def format_chore_title(
         clipped = summary[: max(1, budget - 1)].rsplit(" ", 1)[0]
         if len(clipped) < max(10, budget // 2):
             clipped = summary[: max(1, budget - 1)]
-        summary = clipped.rstrip(" ,;:-") + "…"
+        summary = clipped.rstrip(" ,;:-\u2013\u2014") + "…"
     return (summary + suffix).strip()[:MAX_TITLE_LEN]
 
 
@@ -626,6 +640,55 @@ def build_chore_prompt(
         signoff_reply_line = "\n   - **Proposed Slack reply:** Exact thread reply draft (if applicable)."
         approve_prompt = 'Reply `"approve"` to execute (and let me know whether to send or draft any Slack reply).'
 
+    if decision.is_pr_review:
+        pr_reply_line = (
+            ""
+            if is_self_chore
+            else "\n   - **Proposed Slack reply:** Drafted in the owner's voice (tell the PR author they can merge once any required `CODEOWNERS` / CI gates pass; do NOT send in Turn 1)."
+        )
+        pr_approve_prompt = (
+            'Reply `"approve"` to submit the GitHub review.'
+            if is_self_chore
+            else 'Reply `"approve"` to submit the GitHub review (and let me know whether to send or draft any Slack reply).'
+        )
+        workflow_section = f"""### Your Workflow (Turn 1 = Complete Unattended `/pr-review` Assessment)
+
+You are running in unattended `full-access` mode so you never stall on permission popups, while `CHORE_TICKET=1` mechanically blocks external writes, `gh pr review/merge/ready`, Paseo agent/terminal spawns, and Slack sends until the owner replies in this Paseo chat.
+
+1. **Ensure the sidebar title is crystal-clear (`<= 60` chars, e.g. `PR <repo>#<num>: <summary>`):**
+   - If `{title}` is generic or missing the PR title, call Paseo's `update_workspace` (`title`) and `update_agent` (`name`, omitting `settings`) with `<PR repo#num: concise summary>` (`<= 60` chars).
+2. **Execute the full `pr-review` workflow (do NOT skim via truncated `gh api` slices):**
+   - Read `pr-review` (`SKILL.md` **plus** any domain-applicable reference files under its `references/` directory, such as `ops-and-infra-hazards.md` for infra/config/CI/storage changes) and the target repository/subtree's `AGENTS.md` and `README.md`.
+   - Inspect the local repository checkout directly (or create a detached read-only worktree under `~/.paseo/worktrees/` if the PR commit is not fetched locally) so you trace **all** downstream callers/consumers, unit/CI checks, and repository merge gates (`.github/CODEOWNERS`, branch rulesets, post-merge workflows).
+   - **Never propose `gh pr merge` on another author's PR:** Only propose `gh pr review --approve` (or `--comment` / `--request-changes`) and let the PR author merge it themselves—explicitly checking whether your approval alone unblocks merge or whether a `CODEOWNERS` review is also required. (If the ticket instead asks to address comments on the owner's own PR, make narrow fixes in `~/.paseo/worktrees/<slug>` and run the full test suite.)
+   {reply_bullet}
+3. **End Turn 1 with a concise Staff-SWE Review Card:**
+   - **Verdict:** `APPROVE`, `COMMENT`, or `REQUEST CHANGES` (`[blocking]` / `[should-fix]` / `[nit]` counts).
+   - **Load-bearing invariants (`2–3` items):** Mark each `verified` (`executed` or `traced` with `file:line`) or `assumed`, including merge/CODEOWNERS and rollout/rollback gates.
+   - **Findings / operational notes:** Any concrete issues or non-obvious hazards (or `"0 findings"`).{pr_reply_line}
+   - Put verification commands run and the exact Turn-2 command (`CHORE_ALLOW_EXECUTE=1 gh pr review ...`, **never** `gh pr merge` on a colleague's PR) inside `<details><summary>Verification & exact Turn-2 review command</summary>...</details>`.
+   - End by asking: **{pr_approve_prompt}**
+
+*(In Turn 2+, prefix approved commands with `CHORE_ALLOW_EXECUTE=1`. If the owner asks you to spawn a Paseo subagent via `create_agent`, pass `settings: {{"modeId": "full-access"}}` with explicit read-only instructions so it does not stall on interactive permission prompts.)*"""
+    else:
+        workflow_section = f"""### Your Workflow (Turn 1 = Unattended Read-Only Preflight / Worktree Draft)
+
+You are running in unattended `full-access` mode so you never block on interactive permission prompts, while `CHORE_TICKET=1` mechanically blocks destructive commands, writes outside isolated worktrees, `gh pr ready/merge`, Paseo agent/terminal spawns, and Slack sends until the owner replies in this Paseo chat.
+
+1. **Ensure the sidebar title is crystal-clear (`<= 60` chars, no `[#channel]` prefix):**
+   - If `{title}` is still generic, call Paseo's `update_workspace` (`title`) and `update_agent` (`name`, omitting `settings`) with `<Clear verb + concrete target>` (`<= 60` chars).
+2. **Read matched skills & prepare everything up to the sign-off boundary:**
+   - **If this is a code / config / quota change:** Create an isolated git worktree (`~/.paseo/worktrees/<slug>`), implement the minimal change, run the relevant tests, and open a `--draft` PR (`gh pr create --draft`).
+   - **If this is a live ops / storage chore:** Run strictly read-only reader/reference checks + manifest verification (do NOT stage or invoke mutating `unlink`/`rm` commands in Turn 1).
+   {reply_bullet}
+3. **End Turn 1 with a short, plain-English Sign-Off Card (no jargon walls):**
+   - **What I checked & what will happen:** 2–3 plain sentences.
+   - **Anything out-of-the-ordinary / left behind:** Call out edge cases or assumptions (or say "Nothing unusual").{signoff_reply_line}
+   - Put hashes, raw command output, and the exact Turn-2 execution command inside `<details><summary>Technical details & exact execution command</summary>...</details>`.
+   - End by asking: **{approve_prompt}**
+
+*(In Turn 2+, once the owner replies `"approve"`, prefix approved mutating commands with `CHORE_ALLOW_EXECUTE=1`. If the owner asks you to spawn a Paseo subagent via `create_agent`, pass `settings: {{"modeId": "full-access"}}` so it does not stall on interactive permission prompts.)*"""
+
     return f"""{origin_line}
 - **Permalink:** {permalink}
 - **Channel:** {channel_label} (`{channel_id}`)
@@ -645,24 +708,7 @@ def build_chore_prompt(
 ### Matched Skills & Context to Load First
 {skills_block}
 
-### Your Workflow (Turn 1 = Unattended Read-Only Preflight / Worktree Draft)
-
-You are running in unattended `full-access` mode so you never block on interactive permission prompts, while `CHORE_TICKET=1` mechanically blocks destructive commands, writes outside isolated worktrees, `gh pr ready/merge`, Paseo agent/terminal spawns, and Slack sends until the owner replies in this Paseo chat.
-
-1. **Ensure the sidebar title is crystal-clear (`<= 60` chars, no `[#channel]` prefix):**
-   - If `{title}` is still generic, call Paseo's `update_workspace` (`title`) and `update_agent` (`name`, omitting `settings`) with `<Clear verb + concrete target>` (`<= 60` chars).
-2. **Read matched skills & prepare everything up to the sign-off boundary:**
-   - **If this is a PR review / comment check:** Read the matched review skill (`pr-review` / `differential-review`), inspect the diff and checks via `gh`, and present a clear assessment with load-bearing invariants.
-   - **If this is a code / config / quota change:** Create an isolated git worktree (`~/.paseo/worktrees/<slug>`), implement the minimal change, run the relevant tests, and open a `--draft` PR (`gh pr create --draft`).
-   - **If this is a live ops / storage chore:** Run strictly read-only reader/reference checks + manifest verification (do NOT stage or invoke mutating `unlink`/`rm` commands in Turn 1).
-   {reply_bullet}
-3. **End Turn 1 with a short, plain-English Sign-Off Card (no jargon walls):**
-   - **What I checked & what will happen:** 2–3 plain sentences.
-   - **Anything out-of-the-ordinary / left behind:** Call out edge cases or assumptions (or say "Nothing unusual").{signoff_reply_line}
-   - Put hashes, raw command output, and the exact Turn-2 execution command inside `<details><summary>Technical details & exact execution command</summary>...</details>`.
-   - End by asking: **{approve_prompt}**
-
-*(In Turn 2, once the owner replies `"approve"`, prefix approved mutating commands with `CHORE_ALLOW_EXECUTE=1`.)*
+{workflow_section}
 """
 
 
@@ -1393,7 +1439,9 @@ class ChoreCoordinator:
                     work_cwd=self.launcher.work_cwd,
                     slack_thread_fetcher=None,
                 )
-                artifacts.extend(a for a in self.hydrators.run(nested_ctx) if a.source_type != "slack_permalink")
+                artifacts.extend(
+                    a for a in self.hydrators.run(nested_ctx, url_only=True) if a.source_type != "slack_permalink"
+                )
 
             decision = self.router.route(intake_ctx, artifacts, inline_tier_alias=inline_tier)
             permalink = f"{self.archives_base_url}{channel_id}/p{message_ts.replace('.', '')}"
@@ -1407,6 +1455,7 @@ class ChoreCoordinator:
                 is_owner=(raw_author == self.owner_user_id),
                 emoji=emoji,
                 title_hint=decision.title_hint,
+                is_pr_review=decision.is_pr_review,
             )
             prompt = build_chore_prompt(
                 title=title,
