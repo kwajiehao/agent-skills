@@ -67,9 +67,10 @@ frontmatter/table skill matching:
 - **Balanced tier (`antigravity/gemini-4-neon`, `medium`, default):** Routine
   code, config, quota, transfer, and cleanup chores, filed in `Chores & Tickets`.
 - **Deep tier (`antigravity/gemini-4-carbon`, `high`):**
-  - PR reviews (`/pr-review`, bare PR links, review-comment checks) -> filed
-    directly into `PR Reviews & Triage` (`pr-reviews-triage`) with `pr-review`
-    pinned.
+  - PR reviews (`/pr-review`, bare PR links, approval requests, review-comment
+    checks) -> filed directly into `PR Reviews & Triage` (`pr-reviews-triage`)
+    with `pr-review` and `software-design` pinned (prioritizing correctness and
+    simplicity).
   - Incident/alert investigations (`alert_link`, `large_diff`, root-cause /
     deadlock / hang / latency signals) -> filed in `Chores & Tickets`.
 - **Manual self-DM overrides:** Prefix or include `!helium`, `!neon`, or

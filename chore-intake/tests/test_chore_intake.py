@@ -281,6 +281,7 @@ class ChoreIntakeSkillTests(unittest.TestCase):
             repo_skills = root / "repo-skills"
             for base, name, desc in (
                 (global_skills, "pr-review", "Review a PR or diff for correctness and failure paths."),
+                (global_skills, "software-design", "Apply A Philosophy of Software Design to fight complexity with deep modules."),
                 (global_skills, "differential-review", "Security-focused differential review of code changes."),
                 (global_skills, "rclone-transfer", "Plan and tune bulk rclone object transfers."),
                 (global_skills, "paseo", "Operate local Paseo workspaces and agents."),
@@ -426,6 +427,7 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                         self.assertIn(exp_skill, [s.name for s in dec.skills])
                     if label == "pr_ready_for_approval_with_ledger_and_sim_mentions_routes_cleanly_to_pr_review":
                         matched_names = [s.name for s in dec.skills]
+                        self.assertIn("software-design", matched_names)
                         self.assertNotIn("paseo", matched_names)
                         self.assertNotIn("ml-training-ops", matched_names)
                         self.assertEqual(dec.title_hint, "PR app#99: Refactor auth middleware")
@@ -458,6 +460,8 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                             decision=dec,
                         )
                         self.assertIn("Never propose `gh pr merge` on another author's PR", prompt)
+                        self.assertIn("software-design", prompt)
+                        self.assertIn("deep modules, information hiding", prompt)
                         self.assertIn("CODEOWNERS", prompt)
                         self.assertEqual(prompt.count("following up on your offer"), 2)  # once in Target Message, once in Thread Context (no blocks dup!)
 

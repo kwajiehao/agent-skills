@@ -651,21 +651,23 @@ def build_chore_prompt(
             if is_self_chore
             else 'Reply `"approve"` to submit the GitHub review (and let me know whether to send or draft any Slack reply).'
         )
-        workflow_section = f"""### Your Workflow (Turn 1 = Complete Unattended `/pr-review` Assessment)
+        workflow_section = f"""### Your Workflow (Turn 1 = Complete Unattended `/pr-review` + `/software-design` Assessment)
 
 You are running in unattended `full-access` mode so you never stall on permission popups, while `CHORE_TICKET=1` mechanically blocks external writes, `gh pr review/merge/ready`, Paseo agent/terminal spawns, and Slack sends until the owner replies in this Paseo chat.
 
 1. **Ensure the sidebar title is crystal-clear (`<= 60` chars, e.g. `PR <repo>#<num>: <summary>`):**
    - If `{title}` is generic or missing the PR title, call Paseo's `update_workspace` (`title`) and `update_agent` (`name`, omitting `settings`) with `<PR repo#num: concise summary>` (`<= 60` chars).
-2. **Execute the full `pr-review` workflow (do NOT skim via truncated `gh api` slices):**
-   - Read `pr-review` (`SKILL.md` **plus** any domain-applicable reference files under its `references/` directory, such as `ops-and-infra-hazards.md` for infra/config/CI/storage changes) and the target repository/subtree's `AGENTS.md` and `README.md`.
-   - Inspect the local repository checkout directly (or create a detached read-only worktree under `~/.paseo/worktrees/` if the PR commit is not fetched locally) so you trace **all** downstream callers/consumers, unit/CI checks, and repository merge gates (`.github/CODEOWNERS`, branch rulesets, post-merge workflows).
-   - **Never propose `gh pr merge` on another author's PR:** Only propose `gh pr review --approve` (or `--comment` / `--request-changes`) and let the PR author merge it themselves—explicitly checking whether your approval alone unblocks merge or whether a `CODEOWNERS` review is also required. (If the ticket instead asks to address comments on the owner's own PR, make narrow fixes in `~/.paseo/worktrees/<slug>` and run the full test suite.)
+2. **Execute the full `pr-review` workflow prioritizing correctness & `software-design` simplicity (do NOT skim via truncated `gh api` slices):**
+   - Read `pr-review` (`SKILL.md` **plus** any domain-applicable files under `references/`, such as `ops-and-infra-hazards.md` for infra/config/CI/storage changes), read `software-design` (`SKILL.md`), and read the target repository/subtree's `AGENTS.md` and `README.md`.
+   - **Primary review lens — Correctness & Simplicity (`software-design`):**
+     - **Correctness:** Inspect the local repository checkout directly (or create a detached read-only worktree under `~/.paseo/worktrees/` if the PR commit is not fetched locally) to trace **all** downstream callers/consumers, state invariants, failure/rollback paths, unit/CI checks, and repository merge gates (`.github/CODEOWNERS`, branch rulesets, post-merge workflows).
+     - **Simplicity (`software-design`):** Favor deep modules, information hiding, single-owner invariants, and minimal scope—flag tactical special-case patches, shallow wrappers, information leakage across boundaries, pass-through plumbing, silent error swallowing, or unnecessary files/flags, and do **not** propose speculative hardening that adds complexity without fixing a concrete bug.
+   - **Never propose `gh pr merge` on another author's PR:** Only propose `gh pr review --approve` (or `--comment` / `--request-changes`) and let the PR author merge it themselves—explicitly checking whether your approval alone unblocks merge or whether a `CODEOWNERS` review is also required. (If the ticket instead asks to address comments on the owner's own PR, make minimal, clean fixes in `~/.paseo/worktrees/<slug>` and run the full test suite.)
    {reply_bullet}
 3. **End Turn 1 with a concise Staff-SWE Review Card:**
    - **Verdict:** `APPROVE`, `COMMENT`, or `REQUEST CHANGES` (`[blocking]` / `[should-fix]` / `[nit]` counts).
-   - **Load-bearing invariants (`2–3` items):** Mark each `verified` (`executed` or `traced` with `file:line`) or `assumed`, including merge/CODEOWNERS and rollout/rollback gates.
-   - **Findings / operational notes:** Any concrete issues or non-obvious hazards (or `"0 findings"`).{pr_reply_line}
+   - **Load-bearing invariants (`2–3` items):** Mark each `verified` (`executed` or `traced` with `file:line`) or `assumed`, covering correctness, design simplicity, and merge/CODEOWNERS/rollout gates.
+   - **Findings (correctness & `software-design` simplicity):** Concrete bugs or complexity red flags with simpler remedies (or `"0 findings"`).{pr_reply_line}
    - Put verification commands run and the exact Turn-2 command (`CHORE_ALLOW_EXECUTE=1 gh pr review ...`, **never** `gh pr merge` on a colleague's PR) inside `<details><summary>Verification & exact Turn-2 review command</summary>...</details>`.
    - End by asking: **{pr_approve_prompt}**
 

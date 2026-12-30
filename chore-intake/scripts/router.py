@@ -388,7 +388,7 @@ class ChoreRouter:
                 (art.title_hint for art in artifacts if art.source_type == "github_pr" and art.title_hint),
                 title_hint,
             )
-            pinned = ["pr-review"]
+            pinned = ["pr-review", "software-design"]
             if "large_diff" in signals or re.search(r"\b(?:security|auth|permission|token|secret)\b", combined_text, re.I):
                 pinned.append("differential-review")
             tier_key = self.tier_aliases.get(inline_tier_alias or "", "deep")
