@@ -55,7 +55,7 @@ PR_REVIEW_VERBS_RE = re.compile(
     r"\b(?:can|could|should|ok\s+to|good\s+to)\s+(?:you\s+|we\s+)?merge\b|"
     r"\bcomments?\s+(?:on|are\s+valid)\b|\brequested\s+changes\b|\baddress\s+comments\b|"
     r"\bwalk\s+through\b|\blook\s+at\s+(?:this\s+)?pr\b|\bdiff\s+review\b|"
-    r"\b(?:pr|pull\s+request)\s*(?:ready\s+for\s+\w+\s*)?:\s*(?:<https?://|https?://|#?\d+))",
+    r"\b(?:pr|pull\s+request)\s*(?:(?:is\s+)?(?:up|open(?:ed)?|live|posted|here|ready(?:\s+for\s+\w+)?)\s*)?(?::\s*|\s+)(?:<https?://|https?://|#?\d+))",
     re.I,
 )
 DEEP_COMPLEXITY_RE = re.compile(
@@ -91,6 +91,9 @@ DEFAULT_FOLDERS: dict[str, dict[str, str]] = {
     "default": {"id": "chores-tickets", "title": "Chores & Tickets"},
     "pr_review": {"id": "pr-reviews-triage", "title": "PR Reviews & Triage"},
 }
+GENERIC_SCOPED_TRIGGERS = frozenset(
+    {"review this pr", "review the diff", "look at this change", "code review"}
+)
 
 
 @dataclass(frozen=True)
@@ -299,8 +302,13 @@ class SkillCatalog:
                     for prefix in entry.owner_prefixes
                 )
             )
+            owner_mentioned = any(
+                re.search(rf"(?<![a-z0-9_-]){re.escape(pref.lower())}(?![a-z0-9_-])", lowered)
+                for pref in entry.owner_prefixes
+            )
             if restrict_domain_skills_to_paths and entry.owner_prefixes and not path_matches and not is_pinned_or_explicit:
-                continue
+                if hydrated_paths or not owner_mentioned:
+                    continue
             if lname in pinned_names:
                 score += 200
             if lname in explicit_mentions:
@@ -308,7 +316,9 @@ class SkillCatalog:
             if len(lname) >= 5 and re.search(rf"(?<![a-z0-9_-]){re.escape(lname)}(?![a-z0-9_-])", lowered):
                 score += 45
             for trig in entry.triggers:
-                if len(trig) >= 4 and trig in lowered:
+                if entry.owner_prefixes and not path_matches and trig in GENERIC_SCOPED_TRIGGERS:
+                    continue
+                if len(trig) >= 4 and re.search(rf"(?<![a-z0-9_-]){re.escape(trig)}(?![a-z0-9_-])", lowered):
                     score += 28 if " " in trig or "/" in trig or "-" in trig else 16
             if path_matches:
                 score += 26
@@ -517,7 +527,7 @@ class ChoreRouter:
             return False
         # Bare PR link (with optional greeting/mention/ticket tag) defaults to PR review.
         stripped = re.sub(r"<[^>]+>|https?://\S+|:[a-z0-9_+-]+:|🎫|@[A-Za-z0-9_.-]+", " ", target_text or "")
-        stripped = re.sub(r"\b(?:hi|hey|hello|please|pls|thanks|ty|cc|fyi)\b", " ", stripped, flags=re.I)
+        stripped = re.sub(r"\b(?:hi|hey|hello|please|pls|thanks|ty|cc|fyi|link)\b", " ", stripped, flags=re.I)
         words = re.findall(r"[A-Za-z0-9]+", stripped)
         return len(words) <= 3
 
@@ -628,7 +638,7 @@ class ChoreRouter:
             hydrated_paths=hydrated_paths,
             pinned_names=tuple(s.lower() for s in pinned_skills),
             max_skills=self.max_pinned_skills,
-            restrict_domain_skills_to_paths=bool(is_pr_review and hydrated_paths),
+            restrict_domain_skills_to_paths=bool(is_pr_review or hydrated_paths),
         )
         return RouteDecision(
             route_name=route_name,

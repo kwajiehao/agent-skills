@@ -74,6 +74,7 @@ SLACK_LINK_RE = re.compile(r"<(?:https?://[^|>\s]+\|([^>]+)|(https?://[^>]+))>")
 GITHUB_PR_URL_RE = re.compile(r"https?://github\.com/[^/\s]+/([^/\s]+)/(?:pull|issues)/(\d+)(?:[/?#]\S*)?")
 SLACK_MENTION_RE = re.compile(r"<@[UW][A-Z0-9]+(?:\|([^>]+))?>")
 SLACK_CHAN_REF_RE = re.compile(r"<#[CG][A-Z0-9]+\|([^>]+)>")
+SLACK_ARCHIVE_PERMALINK_RE = re.compile(r"\A<?https?://[^/\s>]+/archives/([CDG][A-Z0-9]{1,31})/p(\d{10})(\d{6})(?:\?[^\s>]*)?>?\Z", re.I)
 GREETING_PREFIX_RE = re.compile(
     r"^(?:hi|hey|hello|dear|cc|fyi)\b[\s,!.:;\-\u2013\u2014]*(?:@[A-Za-z0-9_.-]+[\s,!.:;\-\u2013\u2014]*)*"
     r"(?:could you(?: please)?|can you(?: please)?|would you(?: mind)?|please)?\s*"
@@ -1371,20 +1372,20 @@ class ChoreCoordinator:
             with db_session(self.state_dir) as conn:
                 emoji = str(self._config(conn)["emoji"])
         try:
-            self.slack.ensure_identity(team_id=self.team_id, owner_user_id=self.owner_user_id)
-            if trigger_source == "self_dm_tag" and not self.slack.is_self_dm(channel_id, self.owner_user_id):
-                with self._db_lock:
-                    with db_session(self.state_dir) as conn:
-                        conn.execute(
-                            "UPDATE chore_tickets SET desired_state = 'cancelled', state = 'cancelled', updated_at = ? WHERE ticket_key = ?",
-                            (_utc_now(), ticket_key),
-                        )
-                return {"disposition": "ignored_non_self_dm", "ticket_key": ticket_key}
-
-            channel_label = self.slack.channel_label(channel_id, self.owner_user_id)
-            thread_ts, target_msg, thread_msgs = self.slack.fetch_thread_context(channel_id, message_ts)
+            if channel_id == "CLI":
+                channel_label, thread_ts = "CLI", message_ts
+                target_msg = {"ts": message_ts, "user": self.owner_user_id, "text": _strip_inline_ticket_tags(str(row.get("title") or ""), emoji=emoji).strip()}
+                thread_msgs = [target_msg]
+            else:
+                self.slack.ensure_identity(team_id=self.team_id, owner_user_id=self.owner_user_id)
+                if trigger_source == "self_dm_tag" and not self.slack.is_self_dm(channel_id, self.owner_user_id):
+                    with self._db_lock, db_session(self.state_dir) as conn:
+                        conn.execute("UPDATE chore_tickets SET desired_state = 'cancelled', state = 'cancelled', updated_at = ? WHERE ticket_key = ?", (_utc_now(), ticket_key))
+                    return {"disposition": "ignored_non_self_dm", "ticket_key": ticket_key}
+                channel_label = self.slack.channel_label(channel_id, self.owner_user_id)
+                thread_ts, target_msg, thread_msgs = self.slack.fetch_thread_context(channel_id, message_ts)
             raw_author = target_msg.get("user") or target_msg.get("bot_id") or ""
-            is_self_chore = bool(raw_author == self.owner_user_id and channel_label == "Self-DM")
+            is_self_chore = bool(channel_id == "CLI" or (raw_author == self.owner_user_id and channel_label == "Self-DM"))
             author_label = (
                 self.owner_display_name
                 if is_self_chore
@@ -1416,7 +1417,7 @@ class ChoreCoordinator:
                 thread_text=thread_text,
                 urls=all_urls,
                 work_cwd=self.launcher.work_cwd,
-                slack_thread_fetcher=lambda cid, ts: self.slack.fetch_thread_context(cid, ts)[2],
+                slack_thread_fetcher=None if channel_id == "CLI" else (lambda cid, ts: self.slack.fetch_thread_context(cid, ts)[2]),
             )
             artifacts = self.hydrators.run(intake_ctx)
             # Hydrate full unclipped nested URLs collected inside linked Slack threads!
@@ -1446,8 +1447,8 @@ class ChoreCoordinator:
                 )
 
             decision = self.router.route(intake_ctx, artifacts, inline_tier_alias=inline_tier)
-            permalink = f"{self.archives_base_url}{channel_id}/p{message_ts.replace('.', '')}"
-            if thread_ts != message_ts:
+            permalink = "local://cli-enqueue" if channel_id == "CLI" else f"{self.archives_base_url}{channel_id}/p{message_ts.replace('.', '')}"
+            if channel_id != "CLI" and thread_ts != message_ts:
                 permalink += f"?thread_ts={thread_ts}&cid={channel_id}"
 
             title = format_chore_title(
@@ -1646,6 +1647,34 @@ class ChoreCoordinator:
         errors = [o for o in outcomes if o.get("disposition") in ("queued", "failed", "cancel_retry")]
         return {"ok": True, "checked": len(items), "enqueued": enqueued, "launched": launched, "errors": errors}
 
+    def enqueue(self, raw_text: str) -> dict[str, Any]:
+        text = (raw_text or "").strip()
+        if not text:
+            raise ChoreError("empty_chore", "Provide a chore description, PR URL, or Slack permalink.")
+        now_epoch, now_iso = _epoch_now(), _utc_now()
+        perm_m = SLACK_ARCHIVE_PERMALINK_RE.match(text)
+        if perm_m:
+            channel_id, message_ts, src, seed = perm_m.group(1), f"{perm_m.group(2)}.{perm_m.group(3)}", "cli_permalink", ""
+        else:
+            channel_id, message_ts, src, seed = "CLI", f"{int(now_epoch):010d}.{int((now_epoch % 1) * 1_000_000):06d}", "cli", text
+        ticket_key = f"{channel_id}:{message_ts}"
+        with self._db_lock, db_session(self.state_dir) as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO chore_config (id, emoji, enrolled_at, updated_at) VALUES (1, ?, ?, ?)",
+                (DEFAULT_EMOJI, now_epoch, now_iso),
+            )
+            cur = conn.execute("SELECT state, workspace_id, agent_id FROM chore_tickets WHERE ticket_key = ?", (ticket_key,)).fetchone()
+            if cur is not None and cur["state"] == "active":
+                return {"ok": True, "disposition": "already_active", "ticket_key": ticket_key, "workspace_id": cur["workspace_id"], "agent_id": cur["agent_id"]}
+            conn.execute(
+                "INSERT INTO chore_tickets (ticket_key, channel_id, message_ts, title, trigger_source, desired_state, state, last_event_ts, attempts, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, 'active', 'queued', ?, 0, ?) ON CONFLICT(ticket_key) DO UPDATE SET "
+                "desired_state='active', state='queued', last_event_ts=excluded.last_event_ts, attempts=0, last_error=NULL, updated_at=excluded.updated_at",
+                (ticket_key, channel_id, message_ts, seed, src, now_epoch, now_iso),
+            )
+        matched = next((o for o in self.process_pending() if o.get("ticket_key") == ticket_key), None)
+        return {"ok": True, **(matched or {"disposition": "queued", "ticket_key": ticket_key})}
+
 
 def build_coordinator_from_config(
     cfg: dict[str, Any],
@@ -1653,18 +1682,19 @@ def build_coordinator_from_config(
     config_file: Path | None,
     state_dir_override: Path | None = None,
     mode_override: str | None = None,
+    require_slack: bool = True,
 ) -> tuple[ChoreCoordinator, dict[str, str]]:
     state_dir = Path(state_dir_override or cfg.get("state_dir") or DEFAULT_STATE_DIR).expanduser()
     creds_file = Path(cfg.get("credentials_file") or DEFAULT_CREDENTIALS_FILE).expanduser()
-    creds = read_credentials(creds_file)
-    user_token = creds.get("user_token")
-    if not user_token:
+    creds = read_credentials(creds_file) if (require_slack or creds_file.exists()) else {}
+    user_token = creds.get("user_token") or ""
+    if require_slack and not user_token:
         raise ChoreError("slack_user_token_required", f"Set user_token (xoxp-...) in {creds_file}.")
 
-    team_id = str(cfg.get("team_id") or creds.get("team_id") or "").strip()
-    app_id = str(cfg.get("app_id") or creds.get("app_id") or "").strip()
-    owner_user_id = str(cfg.get("owner_user_id") or creds.get("owner_user_id") or "").strip()
-    if not team_id or not app_id or not owner_user_id:
+    team_id = str(cfg.get("team_id") or creds.get("team_id") or ("" if require_slack else "LOCAL")).strip()
+    app_id = str(cfg.get("app_id") or creds.get("app_id") or ("" if require_slack else "LOCAL")).strip()
+    owner_user_id = str(cfg.get("owner_user_id") or creds.get("owner_user_id") or ("" if require_slack else "LOCAL")).strip()
+    if require_slack and (not team_id or not app_id or not owner_user_id):
         raise ChoreError(
             "missing_slack_identity",
             "Configure team_id, app_id, and owner_user_id in config.json or slack-credentials.json.",
@@ -1809,6 +1839,10 @@ def main(argv: list[str] | None = None) -> int:
     p_listen = sub.add_parser("listen", allow_abbrev=False)
     p_listen.add_argument("--agent-mode", default=None)
 
+    p_enq = sub.add_parser("enqueue", allow_abbrev=False)
+    p_enq.add_argument("text", nargs="+", help="Chore text, GitHub PR/Issue URL, or Slack archive permalink")
+    p_enq.add_argument("--agent-mode", default=None)
+
     try:
         args = ap.parse_args(argv)
         cfg = load_runtime_config(args.config)
@@ -1831,6 +1865,12 @@ def main(argv: list[str] | None = None) -> int:
                 mode_override=args.agent_mode,
             )
             print(json.dumps(coord.reconcile_recent_reactions()))
+            return 0
+        if args.command == "enqueue":
+            raw_chore = " ".join(args.text)
+            need_slack = bool(SLACK_ARCHIVE_PERMALINK_RE.match(raw_chore.strip()))
+            coord, _ = build_coordinator_from_config(cfg, config_file=args.config, state_dir_override=args.state_dir, mode_override=args.agent_mode, require_slack=need_slack)
+            print(json.dumps(coord.enqueue(raw_chore)))
             return 0
         if args.command == "listen":
             coord, creds = build_coordinator_from_config(

@@ -293,11 +293,17 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                 (d / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {desc}\n---\n", encoding="utf-8")
 
             skill_map = repo_skills / "skill-domain-map.md"
+            (repo_skills / "data-lance").mkdir(parents=True)
+            (repo_skills / "data-lance/SKILL.md").write_text(
+                "---\nname: data-lance\ndescription: Ingest Lance dataset tables.\n---\n",
+                encoding="utf-8",
+            )
             skill_map.write_text(
                 "| Skill | Domain | Owner | Triggers |\n"
                 "|---|---|---|---|\n"
                 "| [storage-ops](storage-ops/SKILL.md) | Storage ops | `storage/AGENTS.md` | rebalance pool, storage quota, orphan chunks |\n"
-                "| [ml-training-ops](ml-training-ops/SKILL.md) | ML training | `trainer/AGENTS.md` | multi-task training, sim benchmark |\n",
+                "| [ml-training-ops](ml-training-ops/SKILL.md) | ML training | `trainer/AGENTS.md` | review this PR, look at this change, multi-task training, sim benchmark |\n"
+                "| [data-lance](data-lance/SKILL.md) | Data tables | `data/AGENTS.md` | lance, convert-parquet |\n",
                 encoding="utf-8",
             )
 
@@ -425,6 +431,8 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                     self.assertEqual(dec.folder_id, exp_folder)
                     if exp_skill:
                         self.assertIn(exp_skill, [s.name for s in dec.skills])
+                    # Substring "rebalance" must NOT false-trigger "lance" (`data-lance`).
+                    self.assertNotIn("data-lance", [s.name for s in dec.skills])
                     if label == "pr_ready_for_approval_with_ledger_and_sim_mentions_routes_cleanly_to_pr_review":
                         matched_names = [s.name for s in dec.skills]
                         self.assertIn("software-design", matched_names)
@@ -464,6 +472,10 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                         self.assertIn("deep modules, information hiding", prompt)
                         self.assertIn("CODEOWNERS", prompt)
                         self.assertEqual(prompt.count("following up on your offer"), 2)  # once in Target Message, once in Thread Context (no blocks dup!)
+
+            # Generic scoped triggers ("look at this change") and rebalance ("lance" substring) do not pollute non-matching tasks.
+            non_ml = rt.route(mk_ctx("Please rebalance pool and look at this change in firewall config"), [])
+            self.assertEqual([s.name for s in non_ml.skills], ["storage-ops"])
 
     def test_end_to_end_full_access_dispatch_turn1_guard_and_lifecycle(self):
         with tempfile.TemporaryDirectory() as td:
@@ -604,6 +616,12 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                 by_folder = {f["id"]: [a["id"] for a in f["agents"]] for f in layout["folders"]}
                 self.assertEqual(by_folder["pr-reviews-triage"], ["ag_1"])
                 self.assertEqual(by_folder["chores-tickets"], ["ag_2"])
+
+                # 2b) Direct CLI `enqueue` hydrates and routes without requiring a Slack reaction/DM round-trip.
+                out_cli = coord.enqueue("!carbon Review https://github.com/example-org/service/pull/108")
+                self.assertEqual(out_cli["disposition"], "launched")
+                self.assertEqual(out_cli["route"]["provider"], "antigravity/gemini-4-carbon")
+                self.assertEqual(out_cli["route"]["folder_id"], "pr-reviews-triage")
 
             # 3) Verify `chore_guard.py` Turn-1 & Turn-2 behavior under `--mode full-access` (including adversarial bypasses).
             wt_dir = root / ".paseo/worktrees/wt-1"
