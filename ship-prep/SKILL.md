@@ -57,8 +57,8 @@ watching, `gh pr ready`, and reviewer Slack outreach.
        (non-test vs. test split).
      - **Verification & blind review:** Exact suite command + result, current CI
        check summary, and blind-review verdict (`0 [blocking]`).
-     - **Exact ready command:** `GH_ALLOW_PR_READY=1 gh pr ready <pr-number> --add-reviewer <handle>`
-       (omit `--add-reviewer` if already assigned or unknown).
+     - **Exact ready command:** `GH_ALLOW_PR_READY=1 gh pr ready <pr-number> && gh pr edit <pr-number> --add-reviewer <handle>`
+       (omit `&& gh pr edit ...` if reviewers are already assigned, and add `CHORE_ALLOW_EXECUTE=1` on each command inside `CHORE_TICKET=1` sessions).
      - **Reviewer message draft (when applicable):** Exact Slack DM or channel
        draft ready for approval.
    - End with: **Reply `"ship"` to mark this PR ready (and confirm whether to send or save the message draft).**

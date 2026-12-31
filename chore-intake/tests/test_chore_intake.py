@@ -282,6 +282,7 @@ class ChoreIntakeSkillTests(unittest.TestCase):
             for base, name, desc in (
                 (global_skills, "pr-review", "Review a PR or diff for correctness and failure paths."),
                 (global_skills, "software-design", "Apply A Philosophy of Software Design to fight complexity with deep modules."),
+                (global_skills, "ship-prep", "Prepare an open draft pull request for human review in one pass."),
                 (global_skills, "differential-review", "Security-focused differential review of code changes."),
                 (global_skills, "rclone-transfer", "Plan and tune bulk rclone object transfers."),
                 (global_skills, "paseo", "Operate local Paseo workspaces and agents."),
@@ -414,7 +415,7 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                 ),
                 (
                     "short_non_review_reply_in_pr_thread_is_not_misrouted_to_pr_review",
-                    "Please rebase this",
+                    "Please rebase PR #99 and fix lint",
                     [pr_art],
                     None,
                     "antigravity/gemini-4-neon",
@@ -437,6 +438,7 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                         matched_names = [s.name for s in dec.skills]
                         self.assertIn("software-design", matched_names)
                         self.assertNotIn("paseo", matched_names)
+                        self.assertNotIn("ship-prep", matched_names)
                         self.assertNotIn("ml-training-ops", matched_names)
                         self.assertEqual(dec.title_hint, "PR app#99: Refactor auth middleware")
                         title = chore_intake.format_chore_title(
@@ -617,11 +619,12 @@ class ChoreIntakeSkillTests(unittest.TestCase):
                 self.assertEqual(by_folder["pr-reviews-triage"], ["ag_1"])
                 self.assertEqual(by_folder["chores-tickets"], ["ag_2"])
 
-                # 2b) Direct CLI `enqueue` hydrates and routes without requiring a Slack reaction/DM round-trip.
-                out_cli = coord.enqueue("!carbon Review https://github.com/example-org/service/pull/108")
-                self.assertEqual(out_cli["disposition"], "launched")
-                self.assertEqual(out_cli["route"]["provider"], "antigravity/gemini-4-carbon")
-                self.assertEqual(out_cli["route"]["folder_id"], "pr-reviews-triage")
+                # 2b) CLI `main(["enqueue", ...])` runs offline without Slack creds and honors `!carbon` on non-PR chores.
+                cli_cfg = root / "cli_cfg.json"
+                cli_cfg.write_text(json.dumps({"state_dir": str(state_dir), "paseo_cli": "/bin/paseo", "paseo_home": str(paseo_home), "folders_file": str(folders_file), "work_cwd": str(root)}), encoding="utf-8")
+                os.chmod(cli_cfg, 0o600)
+                self.assertEqual(chore_intake.main(["--config", str(cli_cfg), "enqueue", "!carbon", "Clean up staging cache"]), 0)
+                self.assertEqual(proc_stub.paseo_runs[-1][proc_stub.paseo_runs[-1].index("--provider") + 1], "antigravity/gemini-4-carbon")
 
             # 3) Verify `chore_guard.py` Turn-1 & Turn-2 behavior under `--mode full-access` (including adversarial bypasses).
             wt_dir = root / ".paseo/worktrees/wt-1"
