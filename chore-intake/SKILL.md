@@ -148,6 +148,10 @@ Register `chore_guard.py` on `PreToolUse` in your agent harness before enabling
 # Inspect queue and routed sessions
 /usr/bin/python3 -I -B ~/.agents/skills/chore-intake/scripts/chore_intake.py \
   --config ~/.config/chore-intake/config.json status
+
+# Enqueue a PR URL, Slack permalink, or `!carbon` note directly from CLI
+/usr/bin/python3 -I -B ~/.agents/skills/chore-intake/scripts/chore_intake.py \
+  --config ~/.config/chore-intake/config.json enqueue "PR review of https://github.com/org/repo/pull/42"
 ```
 
 To run continuously on macOS, render
